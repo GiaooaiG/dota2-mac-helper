@@ -128,3 +128,7 @@ mac刀塔工具/
 ## License
 
 MIT
+
+## AI辅助开发
+
+openCode + oh-my-openagent
