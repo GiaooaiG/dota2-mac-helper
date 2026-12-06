@@ -52,6 +52,12 @@ final class AppCoordinator {
         state.onRefreshRequested = { [weak self] in
             self?.refreshPermission()
         }
+        state.onToggleLaunchAtLogin = { [weak self] enabled in
+            guard let self else { return }
+            let result = LaunchAtLoginService.setEnabled(enabled)
+            self.state.launchAtLoginStatus = result.status
+            self.state.launchAtLoginError = result.errorMessage
+        }
 
         // 2. 监听辅助功能权限变更与系统唤醒通知
         accessibilityObserver = DistributedNotificationCenter.default().addObserver(
@@ -105,6 +111,7 @@ final class AppCoordinator {
 
         state.onConfigChanged = nil
         state.onRefreshRequested = nil
+        state.onToggleLaunchAtLogin = nil
 
         frontAppWatcher?.stop()
         frontAppWatcher = nil
@@ -127,8 +134,12 @@ final class AppCoordinator {
             hasRequestedPermission = true
             state.hasAccessibilityPermission = AccessibilityPermission.request()
         }
-        if !state.permissionChecked {
-            state.permissionChecked = true
+        let previousLoginStatus = state.launchAtLoginStatus
+        let currentLoginStatus = LaunchAtLoginService.currentStatus()
+        state.launchAtLoginStatus = currentLoginStatus
+        if currentLoginStatus != previousLoginStatus &&
+            (currentLoginStatus == .enabled || currentLoginStatus == .disabled) {
+            state.launchAtLoginError = nil
         }
 
         // 权限状态变化或拦截器尚未就绪时同步拦截器

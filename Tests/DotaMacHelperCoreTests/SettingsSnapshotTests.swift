@@ -10,6 +10,8 @@ final class SettingsSnapshotTests: XCTestCase {
         let defaults = SettingsSnapshot.defaultValues
         XCTAssertFalse(defaults.masterEnabled)
         XCTAssertTrue(defaults.blockCmdQ)
+        XCTAssertFalse(defaults.blockCmdHM)
+        XCTAssertFalse(defaults.blockCmdSpace)
         XCTAssertTrue(defaults.swapLeftCmdOpt)
         XCTAssertTrue(defaults.swapRightCmdOpt)
         XCTAssertTrue(defaults.fkeysAsStandard)
@@ -20,6 +22,8 @@ final class SettingsSnapshotTests: XCTestCase {
         let original = SettingsSnapshot(
             masterEnabled: true,
             blockCmdQ: false,
+            blockCmdHM: true,
+            blockCmdSpace: true,
             swapLeftCmdOpt: false,
             swapRightCmdOpt: true,
             fkeysAsStandard: false,
@@ -38,6 +42,8 @@ final class SettingsSnapshotTests: XCTestCase {
 
         XCTAssertTrue(decoded.masterEnabled)
         XCTAssertFalse(decoded.blockCmdQ)
+        XCTAssertFalse(decoded.blockCmdHM)
+        XCTAssertFalse(decoded.blockCmdSpace)
         XCTAssertEqual(decoded.swapLeftCmdOpt, SettingsSnapshot.defaultValues.swapLeftCmdOpt)
         XCTAssertEqual(decoded.swapRightCmdOpt, SettingsSnapshot.defaultValues.swapRightCmdOpt)
         XCTAssertEqual(decoded.fkeysAsStandard, SettingsSnapshot.defaultValues.fkeysAsStandard)
@@ -47,12 +53,37 @@ final class SettingsSnapshotTests: XCTestCase {
         XCTAssertEqual(emptyDecoded, SettingsSnapshot.defaultValues)
     }
 
+    func testLegacyV10ToV12JSONDecodesNewShortcutFlagsAsFalse() throws {
+        let legacyJSON = """
+        {
+          "masterEnabled": true,
+          "blockCmdQ": true,
+          "swapLeftCmdOpt": false,
+          "swapRightCmdOpt": true,
+          "fkeysAsStandard": false,
+          "scope": "global"
+        }
+        """
+        let decoded = try JSONDecoder().decode(SettingsSnapshot.self, from: Data(legacyJSON.utf8))
+
+        XCTAssertTrue(decoded.masterEnabled)
+        XCTAssertTrue(decoded.blockCmdQ)
+        XCTAssertFalse(decoded.blockCmdHM)
+        XCTAssertFalse(decoded.blockCmdSpace)
+        XCTAssertFalse(decoded.swapLeftCmdOpt)
+        XCTAssertTrue(decoded.swapRightCmdOpt)
+        XCTAssertFalse(decoded.fkeysAsStandard)
+        XCTAssertEqual(decoded.scope, .global)
+    }
+
     func testInvalidScopeFallsBackToDefaultScopeWithoutWipingOtherFields() throws {
         let json = #"{"masterEnabled":true,"swapLeftCmdOpt":false,"scope":"unknownFutureMode"}"#
         let decoded = try JSONDecoder().decode(SettingsSnapshot.self, from: Data(json.utf8))
 
         XCTAssertTrue(decoded.masterEnabled)
         XCTAssertFalse(decoded.swapLeftCmdOpt)
+        XCTAssertFalse(decoded.blockCmdHM)
+        XCTAssertFalse(decoded.blockCmdSpace)
         XCTAssertEqual(decoded.scope, .dotaOnly)
     }
 
@@ -63,7 +94,7 @@ final class SettingsSnapshotTests: XCTestCase {
         XCTAssertNotEqual(ScopeMode.global.label, ScopeMode.dotaOnly.label)
     }
 
-    func testInterceptorConfigEquality() {
+    func testInterceptorConfigEqualityAndDefaults() {
         let a = InterceptorConfig(
             shouldIntercept: true,
             blockCmdQ: true,
@@ -74,6 +105,8 @@ final class SettingsSnapshotTests: XCTestCase {
         let b = InterceptorConfig(
             shouldIntercept: true,
             blockCmdQ: true,
+            blockCmdHM: false,
+            blockCmdSpace: false,
             swapLeftCmdOpt: false,
             swapRightCmdOpt: true,
             fkeysAsStandard: true
@@ -85,8 +118,30 @@ final class SettingsSnapshotTests: XCTestCase {
             swapRightCmdOpt: true,
             fkeysAsStandard: true
         )
+        let d = InterceptorConfig(
+            shouldIntercept: true,
+            blockCmdQ: true,
+            blockCmdHM: true,
+            blockCmdSpace: false,
+            swapLeftCmdOpt: false,
+            swapRightCmdOpt: true,
+            fkeysAsStandard: true
+        )
+        let e = InterceptorConfig(
+            shouldIntercept: true,
+            blockCmdQ: true,
+            blockCmdHM: false,
+            blockCmdSpace: true,
+            swapLeftCmdOpt: false,
+            swapRightCmdOpt: true,
+            fkeysAsStandard: true
+        )
+        XCTAssertFalse(a.blockCmdHM)
+        XCTAssertFalse(a.blockCmdSpace)
         XCTAssertEqual(a, b)
         XCTAssertNotEqual(a, c)
+        XCTAssertNotEqual(a, d)
+        XCTAssertNotEqual(a, e)
     }
 
     func testInterceptorConfigNeedsTapActiveMatchesShouldIntercept() {

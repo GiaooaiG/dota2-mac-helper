@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.3.0] - Build 4
+
+### Added
+- **Extended shortcut blocking (`Cmd+H/M` & `Cmd+Space`)**:
+  - Added `blockCmdHM` and `blockCmdSpace` (default `false`) to `SettingsSnapshot`, `InterceptorConfig`, `AppState`, and `ContentView` with backward-compatible decoding for `v1.0`/`v1.1`/`v1.2` persisted settings.
+  - Updated `ShortcutBlockerState.shouldSwallowKeyDown(...)` and added group-specific `clear(keyCodes:)` so toggling any shortcut group off in `EventTapEngine` clears only that group's tracked keys without disrupting others.
+- **Native Launch at Login (`LaunchAtLoginService`)**:
+  - Added `SMAppService.mainApp`-backed `LaunchAtLoginService` and `LaunchAtLoginStatus` (`.enabled`, `.requiresApproval`, `.disabled`, `.unavailable`), wired into `AppCoordinator` and `ContentView` with an inline「打开登录项设置」guidance action and friendly error feedback.
+- **Diagnostics export, batch reset & UI polish (`ContentView`, `AppState`)**:
+  - Added `AppState.resetToDefaults()` with an `isBatchUpdating` guard so resetting all settings triggers a single `UserDefaults` write and a single `onConfigChanged` sync.
+  - Added「复制诊断信息」(with 2-second `"已复制"` feedback),「恢复默认」(with confirmation dialog), dimmed inactive feature rows (`masterEnabled == false`), `.accessibilityLabel` annotations on main controls, and wired the「关于」button to `NSApplication.shared.orderFrontStandardAboutPanel(nil)`.
+- **Full macOS AppIcon asset set**:
+  - Added all 10 RGBA macOS icon PNGs (`16x16` through `512x512@2x`) and mapped them in `Resources/Assets.xcassets/AppIcon.appiconset/Contents.json`.
+- **Release automation & local build script**:
+  - Added `.github/workflows/release.yml` (tag-triggered `v*.*.*` build, test, zip packaging, SHA-256 checksum, and GitHub Release creation).
+  - Added executable `scripts/build.sh` (`debug`, `release`, `test`) supporting `DEVELOPMENT_TEAM` and `CODE_SIGN_IDENTITY` overrides.
+- **Core unit tests & documentation**:
+  - Expanded `ShortcutBlockerTests` and `SettingsSnapshotTests` to cover `Cmd+H/M`, `Cmd+Space`, group-selective `clear(keyCodes:)`, and legacy JSON compatibility.
+  - Updated `README.md` with CI badge, release download & Gatekeeper tips, `./scripts/build.sh` signing guidance, monochrome status icon explanation, and Input Monitoring / Login Items troubleshooting.
+
+### Removed
+- Removed unused dead code (`permissionChecked`, `enableAll()`, `disableAllFeatures()`) from `AppState` and `DotaMacHelperApp`.
+
 ## [1.2.0] - Build 3
 
 ### Added

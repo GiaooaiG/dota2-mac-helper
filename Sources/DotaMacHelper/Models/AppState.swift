@@ -13,45 +13,35 @@ final class AppState {
 
     /// 总开关
     var masterEnabled: Bool {
-        didSet {
-            save()
-            onConfigChanged?()
-        }
+        didSet { persistAndNotify() }
     }
-    /// 屏蔽 Command+Q
+    /// 屏蔽 Command+Q/W
     var blockCmdQ: Bool {
-        didSet {
-            save()
-            onConfigChanged?()
-        }
+        didSet { persistAndNotify() }
+    }
+    /// 屏蔽 Command+H/M
+    var blockCmdHM: Bool {
+        didSet { persistAndNotify() }
+    }
+    /// 屏蔽 Command+Space
+    var blockCmdSpace: Bool {
+        didSet { persistAndNotify() }
     }
     /// 交换左 Command / Option
     var swapLeftCmdOpt: Bool {
-        didSet {
-            save()
-            onConfigChanged?()
-        }
+        didSet { persistAndNotify() }
     }
     /// 交换右 Command / Option
     var swapRightCmdOpt: Bool {
-        didSet {
-            save()
-            onConfigChanged?()
-        }
+        didSet { persistAndNotify() }
     }
     /// F1-F12 回归标准功能键
     var fkeysAsStandard: Bool {
-        didSet {
-            save()
-            onConfigChanged?()
-        }
+        didSet { persistAndNotify() }
     }
     /// 生效范围
     var scope: ScopeMode {
-        didSet {
-            save()
-            onConfigChanged?()
-        }
+        didSet { persistAndNotify() }
     }
 
     // MARK: - 运行时状态（不持久化）
@@ -68,13 +58,19 @@ final class AppState {
     var isInterceptorActive: Bool = false
     /// 是否需要提示用户检查 macOS 输入监控权限
     var needsInputMonitoringHint: Bool = false
-    /// 权限检查是否已完成（首次启动用）
-    var permissionChecked: Bool = false
+    /// 登录时自动启动状态
+    var launchAtLoginStatus: LaunchAtLoginStatus = .disabled
+    /// 登录自启操作错误提示
+    var launchAtLoginError: String? = nil
+
+    @ObservationIgnored private var isBatchUpdating = false
 
     /// 拦截配置变更回调（用于同步拦截线程配置并释放残留修饰键 / F 键）
     @ObservationIgnored var onConfigChanged: (@MainActor () -> Void)?
     /// 手动刷新权限与拦截器健康状态回调
     @ObservationIgnored var onRefreshRequested: (@MainActor () -> Void)?
+    /// 切换登录自启回调
+    @ObservationIgnored var onToggleLaunchAtLogin: (@MainActor (Bool) -> Void)?
 
     // MARK: - 计算属性
 
@@ -97,6 +93,8 @@ final class AppState {
         InterceptorConfig(
             shouldIntercept: shouldIntercept,
             blockCmdQ: blockCmdQ,
+            blockCmdHM: blockCmdHM,
+            blockCmdSpace: blockCmdSpace,
             swapLeftCmdOpt: swapLeftCmdOpt,
             swapRightCmdOpt: swapRightCmdOpt,
             fkeysAsStandard: fkeysAsStandard
@@ -141,16 +139,26 @@ final class AppState {
 
         self.masterEnabled = snap.masterEnabled
         self.blockCmdQ = snap.blockCmdQ
+        self.blockCmdHM = snap.blockCmdHM
+        self.blockCmdSpace = snap.blockCmdSpace
         self.swapLeftCmdOpt = snap.swapLeftCmdOpt
         self.swapRightCmdOpt = snap.swapRightCmdOpt
         self.fkeysAsStandard = snap.fkeysAsStandard
         self.scope = snap.scope
     }
 
+    private func persistAndNotify() {
+        guard !isBatchUpdating else { return }
+        save()
+        onConfigChanged?()
+    }
+
     private func save() {
         let snap = SettingsSnapshot(
             masterEnabled: masterEnabled,
             blockCmdQ: blockCmdQ,
+            blockCmdHM: blockCmdHM,
+            blockCmdSpace: blockCmdSpace,
             swapLeftCmdOpt: swapLeftCmdOpt,
             swapRightCmdOpt: swapRightCmdOpt,
             fkeysAsStandard: fkeysAsStandard,
@@ -163,19 +171,21 @@ final class AppState {
 
     // MARK: - 业务方法
 
-    /// 一键开启所有功能
-    func enableAll() {
-        blockCmdQ = true
-        swapLeftCmdOpt = true
-        swapRightCmdOpt = true
-        fkeysAsStandard = true
-    }
+    /// 恢复所有持久化设置到默认值（批量重置，仅保存与同步一次）
+    func resetToDefaults() {
+        let defaults = SettingsSnapshot.defaultValues
+        isBatchUpdating = true
+        masterEnabled = defaults.masterEnabled
+        blockCmdQ = defaults.blockCmdQ
+        blockCmdHM = defaults.blockCmdHM
+        blockCmdSpace = defaults.blockCmdSpace
+        swapLeftCmdOpt = defaults.swapLeftCmdOpt
+        swapRightCmdOpt = defaults.swapRightCmdOpt
+        fkeysAsStandard = defaults.fkeysAsStandard
+        scope = defaults.scope
+        isBatchUpdating = false
 
-    /// 一键关闭所有功能（保留总开关状态）
-    func disableAllFeatures() {
-        blockCmdQ = false
-        swapLeftCmdOpt = false
-        swapRightCmdOpt = false
-        fkeysAsStandard = false
+        save()
+        onConfigChanged?()
     }
 }

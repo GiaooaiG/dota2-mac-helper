@@ -172,6 +172,8 @@ private final class EventTapEngine: @unchecked Sendable {
     private var lastSwapRight = false
     private var lastFKeysAsStandard = false
     private var lastBlockCmdQ = false
+    private var lastBlockCmdHM = false
+    private var lastBlockCmdSpace = false
 
     /// 合成事件标记魔数：合成事件在 eventSourceUserData 字段写入此值，
     /// callback 检查到则跳过处理，防止「合成→回调→再合成」死循环。
@@ -340,6 +342,8 @@ private final class EventTapEngine: @unchecked Sendable {
         self.lastSwapRight = initialConfig.swapRightCmdOpt
         self.lastFKeysAsStandard = initialConfig.fkeysAsStandard
         self.lastBlockCmdQ = initialConfig.blockCmdQ
+        self.lastBlockCmdHM = initialConfig.blockCmdHM
+        self.lastBlockCmdSpace = initialConfig.blockCmdSpace
 
         CFRunLoopAddSource(runLoop, source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: initialConfig.needsTapActive)
@@ -368,6 +372,8 @@ private final class EventTapEngine: @unchecked Sendable {
             drainAllStuckKeys(config: InterceptorConfig(
                 shouldIntercept: false,
                 blockCmdQ: false,
+                blockCmdHM: false,
+                blockCmdSpace: false,
                 swapLeftCmdOpt: false,
                 swapRightCmdOpt: false,
                 fkeysAsStandard: false
@@ -378,6 +384,8 @@ private final class EventTapEngine: @unchecked Sendable {
         lastSwapRight = false
         lastFKeysAsStandard = false
         lastBlockCmdQ = false
+        lastBlockCmdHM = false
+        lastBlockCmdSpace = false
 
         CGEvent.tapEnable(tap: tap, enable: false)
         CFRunLoopRemoveSource(runLoop, source, .commonModes)
@@ -454,6 +462,8 @@ private final class EventTapEngine: @unchecked Sendable {
             lastSwapRight = config.swapRightCmdOpt
             lastFKeysAsStandard = config.fkeysAsStandard
             lastBlockCmdQ = config.blockCmdQ
+            lastBlockCmdHM = config.blockCmdHM
+            lastBlockCmdSpace = config.blockCmdSpace
             return
         }
 
@@ -469,7 +479,13 @@ private final class EventTapEngine: @unchecked Sendable {
             emitFKeyReleases(mediaRemapper.drainHeldFKeys())
         }
         if lastBlockCmdQ && !config.blockCmdQ {
-            shortcutBlocker.reset()
+            shortcutBlocker.clear(keyCodes: [VirtualKey.q, VirtualKey.w])
+        }
+        if lastBlockCmdHM && !config.blockCmdHM {
+            shortcutBlocker.clear(keyCodes: [VirtualKey.h, VirtualKey.m])
+        }
+        if lastBlockCmdSpace && !config.blockCmdSpace {
+            shortcutBlocker.clear(keyCodes: [VirtualKey.space])
         }
 
         wasIntercepting = true
@@ -477,6 +493,8 @@ private final class EventTapEngine: @unchecked Sendable {
         lastSwapRight = config.swapRightCmdOpt
         lastFKeysAsStandard = config.fkeysAsStandard
         lastBlockCmdQ = config.blockCmdQ
+        lastBlockCmdHM = config.blockCmdHM
+        lastBlockCmdSpace = config.blockCmdSpace
     }
 
     private func drainAllStuckKeys(config: InterceptorConfig) {
@@ -546,6 +564,8 @@ private final class EventTapEngine: @unchecked Sendable {
                         drainAllStuckKeys(config: InterceptorConfig(
                             shouldIntercept: false,
                             blockCmdQ: false,
+                            blockCmdHM: false,
+                            blockCmdSpace: false,
                             swapLeftCmdOpt: false,
                             swapRightCmdOpt: false,
                             fkeysAsStandard: false
@@ -616,7 +636,9 @@ private final class EventTapEngine: @unchecked Sendable {
                 if shortcutBlocker.shouldSwallowKeyDown(
                     keyCode: effectiveKeyCode,
                     flags: event.flags.rawValue,
-                    blockCmdQW: config.blockCmdQ
+                    blockCmdQW: config.blockCmdQ,
+                    blockCmdHM: config.blockCmdHM,
+                    blockCmdSpace: config.blockCmdSpace
                 ) {
                     return false
                 }

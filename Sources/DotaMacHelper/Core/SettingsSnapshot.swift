@@ -17,6 +17,8 @@ public enum ScopeMode: String, CaseIterable, Codable, Sendable {
 public struct SettingsSnapshot: Codable, Equatable, Sendable {
     public var masterEnabled: Bool
     public var blockCmdQ: Bool
+    public var blockCmdHM: Bool
+    public var blockCmdSpace: Bool
     public var swapLeftCmdOpt: Bool
     public var swapRightCmdOpt: Bool
     public var fkeysAsStandard: Bool
@@ -25,6 +27,8 @@ public struct SettingsSnapshot: Codable, Equatable, Sendable {
     public static let defaultValues = SettingsSnapshot(
         masterEnabled: false,
         blockCmdQ: true,
+        blockCmdHM: false,
+        blockCmdSpace: false,
         swapLeftCmdOpt: true,
         swapRightCmdOpt: true,
         fkeysAsStandard: true,
@@ -34,6 +38,8 @@ public struct SettingsSnapshot: Codable, Equatable, Sendable {
     public init(
         masterEnabled: Bool = false,
         blockCmdQ: Bool = true,
+        blockCmdHM: Bool = false,
+        blockCmdSpace: Bool = false,
         swapLeftCmdOpt: Bool = true,
         swapRightCmdOpt: Bool = true,
         fkeysAsStandard: Bool = true,
@@ -41,6 +47,8 @@ public struct SettingsSnapshot: Codable, Equatable, Sendable {
     ) {
         self.masterEnabled = masterEnabled
         self.blockCmdQ = blockCmdQ
+        self.blockCmdHM = blockCmdHM
+        self.blockCmdSpace = blockCmdSpace
         self.swapLeftCmdOpt = swapLeftCmdOpt
         self.swapRightCmdOpt = swapRightCmdOpt
         self.fkeysAsStandard = fkeysAsStandard
@@ -50,6 +58,8 @@ public struct SettingsSnapshot: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case masterEnabled
         case blockCmdQ
+        case blockCmdHM
+        case blockCmdSpace
         case swapLeftCmdOpt
         case swapRightCmdOpt
         case fkeysAsStandard
@@ -62,6 +72,8 @@ public struct SettingsSnapshot: Codable, Equatable, Sendable {
 
         self.masterEnabled = try container.decodeIfPresent(Bool.self, forKey: .masterEnabled) ?? defaults.masterEnabled
         self.blockCmdQ = try container.decodeIfPresent(Bool.self, forKey: .blockCmdQ) ?? defaults.blockCmdQ
+        self.blockCmdHM = try container.decodeIfPresent(Bool.self, forKey: .blockCmdHM) ?? false
+        self.blockCmdSpace = try container.decodeIfPresent(Bool.self, forKey: .blockCmdSpace) ?? false
         self.swapLeftCmdOpt = try container.decodeIfPresent(Bool.self, forKey: .swapLeftCmdOpt) ?? defaults.swapLeftCmdOpt
         self.swapRightCmdOpt = try container.decodeIfPresent(Bool.self, forKey: .swapRightCmdOpt) ?? defaults.swapRightCmdOpt
         self.fkeysAsStandard = try container.decodeIfPresent(Bool.self, forKey: .fkeysAsStandard) ?? defaults.fkeysAsStandard
@@ -79,6 +91,8 @@ public struct SettingsSnapshot: Codable, Equatable, Sendable {
 public struct InterceptorConfig: Equatable, Sendable {
     public var shouldIntercept: Bool
     public var blockCmdQ: Bool
+    public var blockCmdHM: Bool
+    public var blockCmdSpace: Bool
     public var swapLeftCmdOpt: Bool
     public var swapRightCmdOpt: Bool
     public var fkeysAsStandard: Bool
@@ -89,12 +103,16 @@ public struct InterceptorConfig: Equatable, Sendable {
     public init(
         shouldIntercept: Bool,
         blockCmdQ: Bool,
+        blockCmdHM: Bool = false,
+        blockCmdSpace: Bool = false,
         swapLeftCmdOpt: Bool,
         swapRightCmdOpt: Bool,
         fkeysAsStandard: Bool
     ) {
         self.shouldIntercept = shouldIntercept
         self.blockCmdQ = blockCmdQ
+        self.blockCmdHM = blockCmdHM
+        self.blockCmdSpace = blockCmdSpace
         self.swapLeftCmdOpt = swapLeftCmdOpt
         self.swapRightCmdOpt = swapRightCmdOpt
         self.fkeysAsStandard = fkeysAsStandard
