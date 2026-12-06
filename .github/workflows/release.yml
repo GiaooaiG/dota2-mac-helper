@@ -1,0 +1,66 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Run SwiftPM Core tests
+        run: swift test
+
+      - name: Run Xcode unit tests (Debug)
+        run: >
+          xcodebuild
+          -project DotaMacHelper.xcodeproj
+          -scheme DotaMacHelper
+          -configuration Debug
+          test
+          CODE_SIGN_IDENTITY="-"
+          CODE_SIGNING_REQUIRED=NO
+          ENABLE_HARDENED_RUNTIME=NO
+
+      - name: Build Release app
+        run: >
+          xcodebuild
+          -project DotaMacHelper.xcodeproj
+          -scheme DotaMacHelper
+          -configuration Release
+          build
+          -derivedDataPath build/DerivedData
+          CODE_SIGN_IDENTITY="-"
+          CODE_SIGNING_REQUIRED=NO
+
+      - name: Package Release app and checksum
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent \
+            build/DerivedData/Build/Products/Release/DotaMacHelper.app \
+            "DotaMacHelper-${GITHUB_REF_NAME}-macos.zip"
+          shasum -a 256 "DotaMacHelper-${GITHUB_REF_NAME}-macos.zip" > "DotaMacHelper-${GITHUB_REF_NAME}-macos.zip.sha256"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            "DotaMacHelper-${GITHUB_REF_NAME}-macos.zip" \
+            "DotaMacHelper-${GITHUB_REF_NAME}-macos.zip.sha256" \
+            --title "Dota Mac 助手 ${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --notes '安装提示：由于未进行 Apple 公证，下载解压后首次运行如遇 Gatekeeper 提示，可执行 `xattr -dr com.apple.quarantine DotaMacHelper.app` 或在系统设置中点击「仍要打开」。'

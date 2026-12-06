@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Run SwiftPM Core tests
+        run: swift test
+
+      - name: Run Xcode unit tests (Debug)
+        run: >
+          xcodebuild
+          -project DotaMacHelper.xcodeproj
+          -scheme DotaMacHelper
+          -configuration Debug
+          test
+          CODE_SIGN_IDENTITY="-"
+          CODE_SIGNING_REQUIRED=NO
+          ENABLE_HARDENED_RUNTIME=NO
+
+      - name: Build Release app
+        run: >
+          xcodebuild
+          -project DotaMacHelper.xcodeproj
+          -scheme DotaMacHelper
+          -configuration Release
+          build
+          -derivedDataPath build/DerivedData
+          CODE_SIGN_IDENTITY="-"
+          CODE_SIGNING_REQUIRED=NO
+
+      - name: Package Release app
+        run: >
+          ditto -c -k --sequesterRsrc --keepParent
+          build/DerivedData/Build/Products/Release/DotaMacHelper.app
+          DotaMacHelper-macos.zip
+
+      - name: Upload Release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DotaMacHelper-macos
+          path: DotaMacHelper-macos.zip
+          retention-days: 7

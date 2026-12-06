@@ -22,6 +22,7 @@ DerivedData/
 DotaMacHelper.xcodeproj
 
 # Swift Package Manager
+.build/
 .swiftpm/
 Package.resolved
 
