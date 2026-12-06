@@ -230,7 +230,9 @@ private final class EventTapEngine: @unchecked Sendable {
 
         if let runLoop {
             CFRunLoopPerformBlock(runLoop.raw, CFRunLoopMode.commonModes.rawValue) {
-                CFRunLoopStop(CFRunLoopGetCurrent())
+                if let currentLoop = CFRunLoopGetCurrent() {
+                    CFRunLoopStop(currentLoop)
+                }
             }
             CFRunLoopStop(runLoop.raw)
             CFRunLoopWakeUp(runLoop.raw)
@@ -271,7 +273,17 @@ private final class EventTapEngine: @unchecked Sendable {
     // MARK: - Tap 线程主循环与生命周期
 
     private func runThread() {
-        let runLoop = CFRunLoopGetCurrent()
+        guard let runLoop = CFRunLoopGetCurrent() else {
+            AppLogger.interceptor.error("Failed to acquire CFRunLoop on EventTap thread")
+            lifecycleLock.withLock {
+                $0.startResult = .tapCreationFailed
+                $0.isRunning = false
+                $0.tapThread = nil
+            }
+            startSemaphore.signal()
+            exitSemaphore.signal()
+            return
+        }
 
         // 监听：keyDown(1<<9) + keyUp(1<<10) + flagsChanged(1<<12) + NX_SYSDEFINED(1<<14)
         let mask = CGEventMask(
