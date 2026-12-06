@@ -1,74 +1,56 @@
-# Changelog
+# 更新日志
 
-All notable changes to this project will be documented in this file.
+本文件记录 Dota Mac 助手各版本的重点变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
 ## [1.4.0] - Build 5
 
-### Added
-- **Custom target applications (`TargetAppRule`, `AppMatcher`, `FrontAppWatcher`, `ContentView`)**:
-  - Added `TargetAppRule` (normalized lowercased & trimmed Bundle ID + display name, `Codable`/`Sendable`) and `AppMatcher.matchedAppName(..., customRules:)` with built-in Dota 2 priority over custom rules.
-  - Added `AppState.customTargetApps`, `activeTargetAppName`, `addCustomTargetApp`, `removeCustomTargetApp`, and `FrontAppWatcher.refreshNow()` to support custom target applications alongside built-in Dota 2 in `仅 Dota 2 生效` scope.
-  - Added an expandable target-apps panel in `ContentView` supporting adding from running `.regular` apps or manual Bundle ID entry, plus rule removal.
-- **Global toggle hotkey (`HotkeyBinding`, `KeyboardInterceptor`, `ContentView`)**:
-  - Added pure-Swift `HotkeyBinding` with validation (requiring Control, Option, or Command; rejecting bare keys, Shift-only, modifier-only keyCodes, Escape, and bare `Cmd+Q`), modifier-normalized matching, macOS symbol `displayString`, and strict `Codable` validation.
-  - Added `AppState.toggleHotkey`, `isRecordingHotkey`, and `InterceptorConfig.needsTapActive` awareness (`shouldIntercept || toggleHotkey != nil`) so the global toggle hotkey remains active even when interception is suspended or `masterEnabled` is off.
-  - Added pre-interception/pre-swap hotkey detection and paired `keyUp` swallowing in `EventTapEngine` wired to `AppState.masterEnabled.toggle()` via `AppCoordinator`.
-  - Added a strict-concurrency-safe local `NSEvent` hotkey recorder row in `ContentView` with `Esc` cancel, validation feedback, and clear action, plus updated status/diagnostics output.
-- **Core unit tests & version bump**:
-  - Added `HotkeyBindingTests` and expanded `AppMatcherTests` and `SettingsSnapshotTests` (including v1.0–v1.3 backward-compatible JSON decoding and safe element-by-element array recovery).
-  - Bumped `project.yml` to `1.4.0` (Build `5`).
+### 新增
+- **自定义目标应用列表**（`TargetAppRule`、`AppMatcher`、`FrontAppWatcher`、`ContentView`）：
+  - 新增纯 Swift `TargetAppRule`（规范化去空格小写 Bundle ID 与显示名，严格 `Codable` / `Sendable`）与 `AppMatcher.matchedAppName(..., customRules:)`，优先匹配内置 Dota 2，再匹配自定义规则。
+  - 在 `AppState` 新增 `customTargetApps`、`activeTargetAppName`、`addCustomTargetApp`、`removeCustomTargetApp`，并在规则变化或恢复默认时通过 `FrontAppWatcher.refreshNow()` 即时刷新前台判定。
+  - 在 `ContentView`「生效范围」下新增可折叠「目标应用」管理面板，支持展示内置 `Dota 2`、从当前运行桌面应用一键添加、手动输入 Bundle ID 添加及删除自定义规则。
+- **全局开关快捷键**（`HotkeyBinding`、`KeyboardInterceptor`、`ContentView`）：
+  - 新增纯 Swift `HotkeyBinding`，内置组合键校验（必须包含 `⌃`/`⌥`/`⌘` 之一，屏蔽裸键、仅 `⇧`、修饰键本身、`Esc` 与 `⌘Q`）、修饰键掩码匹配及 `⌃⌥⇧⌘` 人类可读格式化展示。
+  - 更新 `InterceptorConfig.needsTapActive` 为 `shouldIntercept || toggleHotkey != nil`，配置热键后在待机状态保持监听（面板显示「待机中（监听热键）」）。
+  - 在 `EventTapEngine` 中于 `shouldIntercept` 短路与修饰键交换之前匹配物理组合键，忽略长按连发并成对吞掉 `keyDown`/`keyUp`，回调 `AppCoordinator` 切换总开关。
+  - 在 `ContentView` 新增并发安全的局部 `NSEvent` 热键录制器（`Esc` 取消、非法组合提示、一键清除、录制期自动暂停冲突拦截，并在离开时清理监听器）。
+- **测试与工程**：新增 `HotkeyBindingTests`，扩充 `AppMatcherTests` 与 `SettingsSnapshotTests`（含 v1.0–v1.3 旧 JSON 兼容与数组损坏项容错恢复），测试总数达 66 项；版本升级至 `1.4.0`（Build `5`）。
 
 ## [1.3.0] - Build 4
 
-### Added
-- **Extended shortcut blocking (`Cmd+H/M` & `Cmd+Space`)**:
-  - Added `blockCmdHM` and `blockCmdSpace` (default `false`) to `SettingsSnapshot`, `InterceptorConfig`, `AppState`, and `ContentView` with backward-compatible decoding for `v1.0`/`v1.1`/`v1.2` persisted settings.
-  - Updated `ShortcutBlockerState.shouldSwallowKeyDown(...)` and added group-specific `clear(keyCodes:)` so toggling any shortcut group off in `EventTapEngine` clears only that group's tracked keys without disrupting others.
-- **Native Launch at Login (`LaunchAtLoginService`)**:
-  - Added `SMAppService.mainApp`-backed `LaunchAtLoginService` and `LaunchAtLoginStatus` (`.enabled`, `.requiresApproval`, `.disabled`, `.unavailable`), wired into `AppCoordinator` and `ContentView` with an inline「打开登录项设置」guidance action and friendly error feedback.
-- **Diagnostics export, batch reset & UI polish (`ContentView`, `AppState`)**:
-  - Added `AppState.resetToDefaults()` with an `isBatchUpdating` guard so resetting all settings triggers a single `UserDefaults` write and a single `onConfigChanged` sync.
-  - Added「复制诊断信息」(with 2-second `"已复制"` feedback),「恢复默认」(with confirmation dialog), dimmed inactive feature rows (`masterEnabled == false`), `.accessibilityLabel` annotations on main controls, and wired the「关于」button to `NSApplication.shared.orderFrontStandardAboutPanel(nil)`.
-- **Full macOS AppIcon asset set**:
-  - Added all 10 RGBA macOS icon PNGs (`16x16` through `512x512@2x`) and mapped them in `Resources/Assets.xcassets/AppIcon.appiconset/Contents.json`.
-- **Release automation & local build script**:
-  - Added `.github/workflows/release.yml` (tag-triggered `v*.*.*` build, test, zip packaging, SHA-256 checksum, and GitHub Release creation).
-  - Added executable `scripts/build.sh` (`debug`, `release`, `test`) supporting `DEVELOPMENT_TEAM` and `CODE_SIGN_IDENTITY` overrides.
-- **Core unit tests & documentation**:
-  - Expanded `ShortcutBlockerTests` and `SettingsSnapshotTests` to cover `Cmd+H/M`, `Cmd+Space`, group-selective `clear(keyCodes:)`, and legacy JSON compatibility.
-  - Updated `README.md` with CI badge, release download & Gatekeeper tips, `./scripts/build.sh` signing guidance, monochrome status icon explanation, and Input Monitoring / Login Items troubleshooting.
+### 新增
+- **扩展防误触快捷键**：在 `SettingsSnapshot`、`InterceptorConfig`、`AppState` 与 `ContentView` 中新增默认关闭的 `Cmd+H/M` 与 `Cmd+Space` 屏蔽开关，支持按开关组选择性清理 `ShortcutBlockerState` 且向后兼容旧版配置。
+- **原生登录时自动启动**（`LaunchAtLoginService`）：封装 macOS 14+ 原生 `SMAppService.mainApp`，支持状态读取、错误友好提示以及 `.requiresApproval` 时一键跳转系统「登录项」设置。
+- **UI/UX 打磨与诊断工具**（`ContentView`、`AppState`）：
+  - 新增 `AppState.resetToDefaults()`（批处理守卫确保单次持久化与单次拦截线程同步）及带二次确认的「恢复默认」按钮。
+  - 新增一键「复制诊断信息」（2 秒内“已复制”状态并在弹窗关闭时重置）、「关于」按钮接入标准面板、总开关关闭态功能区半透明弱化以及关键控件无障碍标签。
+- **全套原生 macOS AppIcon**：生成并配置 10 个尺寸的 RGBA 透明圆角图标至 `Resources/Assets.xcassets/AppIcon.appiconset/`。
+- **自动发版与本地脚本**：新增 tag 触发（`v*.*.*`）的 `.github/workflows/release.yml` 与本地构建脚本 `scripts/build.sh`（支持 `debug` / `release` / `test` 及自定义签名环境变量），优化 `ci.yml` 仅对 `master` push 与 `pull_request` 触发并启用 `concurrency` 防重复运行。
+- **测试与文档**：扩充 `ShortcutBlockerTests` 与 `SettingsSnapshotTests`（达 54 项测试），完善 `README.md`；版本升级至 `1.3.0`（Build `4`）。
 
-### Removed
-- Removed unused dead code (`permissionChecked`, `enableAll()`, `disableAllFeatures()`) from `AppState` and `DotaMacHelperApp`.
+### 移除
+- 清理 `AppState` 与 `DotaMacHelperApp` 中未使用的 `permissionChecked`、`enableAll()` 与 `disableAllFeatures()` 死代码。
 
 ## [1.2.0] - Build 3
 
-### Added
-- **Structured OSLog logging** (`Sources/DotaMacHelper/Services/AppLogger.swift`): categorized `Logger` channels (`app`, `interceptor`, `permission`, `watcher`) for lifecycle, permission, idle suspension, timeout recovery, and wake health events without logging keystrokes.
-- **Dedicated `.userInteractive` EventTap thread & engine** (`KeyboardInterceptor.swift`): isolated `EventTapEngine` on background `CFRunLoop` thread (`com.dotamac.helper.event-tap`) with lock-protected `InterceptorConfig` synchronization (`OSAllocatedUnfairLock`).
-- **Idle tap suspension** (`InterceptorConfig.needsTapActive`): disables `CGEventTap` when `shouldIntercept` is `false` (after draining stuck keys) for zero idle CPU overhead on non-Dota keystrokes, and displays `待机中（已挂起）` in the menu bar popover.
-- **macOS 15+ Input Monitoring guidance & `TapStartResult`**: `AccessibilityPermission` adds `CGPreflightListenEventAccess`, `CGRequestListenEventAccess`, and `Privacy_ListenEvent` settings navigation; `ContentView` surfaces an Input Monitoring hint card when Accessibility is granted but tap creation fails due to missing Input Monitoring.
-- **System wake self-healing & adaptive lifecycle** (`AppCoordinator`): checks tap validity/enable state on `NSWorkspace.didWakeNotification` and restarts if unhealthy, listens to `com.apple.accessibility.api` distributed notifications, refreshes on popover `.onAppear`, only polls when permission or tap is inactive, and performs graceful `stop()` cleanup on `applicationWillTerminate(_:)`.
+### 新增
+- **分类结构化日志**（`AppLogger`）：接入 `os.Logger`（`app` / `interceptor` / `permission` / `watcher`），记录生命周期、权限变化、挂起切换、超时恢复与唤醒检测（不记录敏感按键）。
+- **专用高优先级 EventTap 线程与闲置挂起**（`KeyboardInterceptor`）：将 `CGEventTap` 移至独立 `.userInteractive` 后台 `CFRunLoop` 线程，通过 `OSAllocatedUnfairLock<InterceptorConfig>` 读取配置；非拦截态释放残留键后挂起 tap，日常零按键开销。
+- **macOS 15+ 输入监控引导与自适应生命周期**：`AccessibilityPermission` 补充 `CGPreflightListenEventAccess` / `CGRequestListenEventAccess` 检测及「输入监控」设置跳转；取消永久 2 秒轮询，改为未就绪按需轮询 + `com.apple.accessibility.api` 通知 + `NSWorkspace.didWakeNotification` 唤醒自愈 + `applicationWillTerminate` 优雅清理，并对齐状态栏图标与弹窗状态显示。
+- **版本与测试**：升级至 `1.2.0`（Build `3`），扩充配置测试至 47 项。
 
 ## [1.1.0] - Build 2
 
-### Added
-- Pure-Swift `DotaMacHelperCore` layer (`Sources/DotaMacHelper/Core/`) with zero AppKit/CoreGraphics dependencies and full `Sendable` conformance:
-  - `KeyConstants.swift`: public modifier masks, device side masks, and virtual keycodes
-  - `SettingsSnapshot.swift`: backward-compatible `SettingsSnapshot`, `ScopeMode`, and `InterceptorConfig`
-  - `ModifierRemapper.swift`: side-aware modifier flag remapping and synthetic modifier tracking
-  - `MediaKeyRemapper.swift`: holdable F1–F12 media key remapping and special keycode conversion (`0xA0` → F3, `0x83` → F4)
-  - `ShortcutBlocker.swift`: paired Command+Q/W `keyDown`/`keyUp` swallowing state
-  - `AppMatcher.swift`: case-insensitive Dota 2 bundle ID and process keyword matching
-- Swift Package Manager support (`Package.swift`) and unit test suite (`Tests/DotaMacHelperCoreTests/`).
-- Xcode unit test target (`DotaMacHelperTests`) and shared `DotaMacHelper` scheme in `project.yml`.
-- GitHub Actions CI workflow (`.github/workflows/ci.yml`) running `swift test`, Debug `xcodebuild test`, and Release `DotaMacHelper.app` artifact packaging.
+### 新增
+- **纯 Swift Core 模块**（`Sources/DotaMacHelper/Core/`）：抽离零 AppKit/CoreGraphics 依赖、全 `Sendable` 的状态机与工具（`KeyConstants`、`SettingsSnapshot`、`ModifierRemapper`、`MediaKeyRemapper`、`ShortcutBlocker`、`AppMatcher`）。
+- **测试与 macOS CI**：新增 `Package.swift`、`DotaMacHelperTests`（`project.yml`）与 `.github/workflows/ci.yml`（`macos-15` 执行 `swift test`、Xcode Debug 单元测试与 Release 产物打包上传），首批建立 46 项单元测试；版本升级至 `1.1.0`（Build `2`）。
 
-### Fixed
-- **One-sided Cmd/Opt swap flag corruption**: swapping only left or right Command/Option no longer flips the opposite side's public modifier flags, and simultaneous multi-modifier presses accurately recompute `maskCommand` and `maskAlternate`.
-- **Shift + swapped Cmd `flagsChanged` consistency**: `flagsChanged` events for non-swapped modifiers (e.g. Shift, Control, Caps Lock) now rewrite Command/Option flags when a swapped modifier is held.
-- **Holdable F1–F12 keys & `fkeysAsStandard` toggle enforcement**: media key channel (`NX_SYSDEFINED` subtype 8) now checks `fkeysAsStandard`, leaves unmapped media key-up events untouched, emits paired press/release F-key events (with swapped modifier flags such as Alt+F1), and maps `0xA0`/`0x83` key events to F3/F4.
-- **Paired Command+Q/W key-up swallowing**: swallowing `Cmd+Q`/`Cmd+W` `keyDown` now also swallows the corresponding `keyUp` even if Command is released first.
-- **Stuck key prevention**: turning off the master switch, losing Dota 2 focus, disabling individual feature toggles, or stopping the interceptor immediately drains stuck synthetic modifiers and held F-keys and resets shortcut-blocking state.
-- **Settings schema resilience**: `SettingsSnapshot` uses `decodeIfPresent` with per-field default fallbacks and safe `ScopeMode` fallback for forward/backward compatibility.
-- **Headless XCTest startup**: `AppDelegate` skips `AppCoordinator.start()` when `XCTestConfigurationFilePath` is present so CI test runs do not block on Accessibility permission prompts.
+### 修复
+- **F1–F12 功能键开关与长按支持**：修复 `fkeysAsStandard` 开关未检查的缺陷；改为成对按下/抬起发送支持长按（如持续居中视角）并保留交换后的修饰键标志（如 `Alt+F1`）；补充 `0xA0`/`0x83` 特殊键码跟踪映射 F3/F4，且不再误吞未映射媒体键的抬起事件。
+- **单侧/多修饰键互换与卡键修复**：单侧互换不再污染另一侧公开标志，多键同时按住准确重算 `maskCommand` / `maskAlternate`，按住交换修饰键再按 Shift 时同步更新 `flagsChanged`；并在切出应用、关闭开关或停止拦截时按侧释放合成键。
+- **快捷键配对与配置兼容**：`Cmd+Q/W` 成对吞掉 `keyUp`；`SettingsSnapshot` 改用 `decodeIfPresent` 兜底字段并防止 `XCTest` 宿主启动系统权限弹窗。
+
+## [1.0.0] - Build 1
+
+### 新增
+- 初始版本发布：基于 `MenuBarExtra` 与 `CGEventTap` 的 macOS 菜单栏工具（无 Dock 图标），支持屏蔽 `Command+Q/W`、左右 `Command ↔ Option` 互换、F1–F12 媒体键转标准功能键、仅 Dota 2 / 全局生效范围切换以及可访问性权限引导。
