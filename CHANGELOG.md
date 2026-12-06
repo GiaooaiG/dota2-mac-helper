@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.2.0] - Build 3
+
+### Added
+- **Structured OSLog logging** (`Sources/DotaMacHelper/Services/AppLogger.swift`): categorized `Logger` channels (`app`, `interceptor`, `permission`, `watcher`) for lifecycle, permission, idle suspension, timeout recovery, and wake health events without logging keystrokes.
+- **Dedicated `.userInteractive` EventTap thread & engine** (`KeyboardInterceptor.swift`): isolated `EventTapEngine` on background `CFRunLoop` thread (`com.dotamac.helper.event-tap`) with lock-protected `InterceptorConfig` synchronization (`OSAllocatedUnfairLock`).
+- **Idle tap suspension** (`InterceptorConfig.needsTapActive`): disables `CGEventTap` when `shouldIntercept` is `false` (after draining stuck keys) for zero idle CPU overhead on non-Dota keystrokes, and displays `待机中（已挂起）` in the menu bar popover.
+- **macOS 15+ Input Monitoring guidance & `TapStartResult`**: `AccessibilityPermission` adds `CGPreflightListenEventAccess`, `CGRequestListenEventAccess`, and `Privacy_ListenEvent` settings navigation; `ContentView` surfaces an Input Monitoring hint card when Accessibility is granted but tap creation fails due to missing Input Monitoring.
+- **System wake self-healing & adaptive lifecycle** (`AppCoordinator`): checks tap validity/enable state on `NSWorkspace.didWakeNotification` and restarts if unhealthy, listens to `com.apple.accessibility.api` distributed notifications, refreshes on popover `.onAppear`, only polls when permission or tap is inactive, and performs graceful `stop()` cleanup on `applicationWillTerminate(_:)`.
+
 ## [1.1.0] - Build 2
 
 ### Added

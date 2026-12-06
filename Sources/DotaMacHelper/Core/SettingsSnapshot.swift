@@ -83,6 +83,9 @@ public struct InterceptorConfig: Equatable, Sendable {
     public var swapRightCmdOpt: Bool
     public var fkeysAsStandard: Bool
 
+    /// EventTap 是否需要保持启用（用于闲置挂起并预留未来全局快捷键）
+    public var needsTapActive: Bool { shouldIntercept }
+
     public init(
         shouldIntercept: Bool,
         blockCmdQ: Bool,

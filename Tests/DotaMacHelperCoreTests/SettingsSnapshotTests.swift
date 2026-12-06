@@ -88,4 +88,30 @@ final class SettingsSnapshotTests: XCTestCase {
         XCTAssertEqual(a, b)
         XCTAssertNotEqual(a, c)
     }
+
+    func testInterceptorConfigNeedsTapActiveMatchesShouldIntercept() {
+        var config = InterceptorConfig(
+            shouldIntercept: false,
+            blockCmdQ: true,
+            swapLeftCmdOpt: true,
+            swapRightCmdOpt: true,
+            fkeysAsStandard: true
+        )
+        XCTAssertFalse(config.needsTapActive)
+
+        config.shouldIntercept = true
+        XCTAssertTrue(config.needsTapActive)
+
+        let interceptOnly = InterceptorConfig(
+            shouldIntercept: true,
+            blockCmdQ: false,
+            swapLeftCmdOpt: false,
+            swapRightCmdOpt: false,
+            fkeysAsStandard: false
+        )
+        XCTAssertTrue(interceptOnly.needsTapActive)
+
+        config.shouldIntercept = false
+        XCTAssertFalse(config.needsTapActive)
+    }
 }

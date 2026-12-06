@@ -3,7 +3,6 @@ import SwiftUI
 /// 菜单栏弹窗主界面
 struct ContentView: View {
     @Environment(AppState.self) private var state
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var state = state
@@ -15,6 +14,8 @@ struct ContentView: View {
                 VStack(spacing: 12) {
                     if !state.hasAccessibilityPermission {
                         permissionCard
+                    } else if state.needsInputMonitoringHint {
+                        inputMonitoringCard
                     }
                     masterSection
                     featuresSection
@@ -28,6 +29,9 @@ struct ContentView: View {
         }
         .frame(width: 340, height: 520)
         .background(.regularMaterial)
+        .onAppear {
+            state.onRefreshRequested?()
+        }
     }
 
     // MARK: - 顶部状态栏
@@ -51,15 +55,18 @@ struct ContentView: View {
     }
 
     private var statusColor: Color {
-        if !state.hasAccessibilityPermission { return .orange }
+        if !state.hasAccessibilityPermission || state.needsInputMonitoringHint { return .orange }
         if !state.masterEnabled { return .secondary }
+        if !state.isInterceptorActive { return .orange }
         if state.shouldIntercept { return .green }
         return .secondary
     }
 
     private var statusSubtitle: String {
         if !state.hasAccessibilityPermission { return "需要可访问性权限" }
+        if state.needsInputMonitoringHint { return "可能需要输入监控权限" }
         if !state.masterEnabled { return "已关闭" }
+        if !state.isInterceptorActive { return "拦截器未启动" }
         if state.shouldIntercept { return "运行中 · \(state.scope.label)" }
         if state.scope == .dotaOnly && !state.isDota2Frontmost {
             return "待机 · 等待 Dota 2 启动"
@@ -88,6 +95,45 @@ struct ContentView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
+            }
+            Spacer()
+        }
+        .padding(10)
+        .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private var inputMonitoringCard: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "keyboard.badge.ellipsis")
+                .foregroundStyle(.orange)
+                .font(.system(size: 20))
+            VStack(alignment: .leading, spacing: 6) {
+                Text("可能需要「输入监控」权限")
+                    .font(.subheadline.bold())
+                Text("macOS 15+ 创建键盘拦截器可能还需要「输入监控」权限。请在系统设置中允许 DotaMacHelper。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Button {
+                        AccessibilityPermission.requestInputMonitoring()
+                        state.onRefreshRequested?()
+                    } label: {
+                        Label("请求授权", systemImage: "hand.raised")
+                            .font(.caption)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+
+                    Button {
+                        AccessibilityPermission.openInputMonitoringSettings()
+                    } label: {
+                        Label("打开输入监控设置", systemImage: "gear")
+                            .font(.caption)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
             }
             Spacer()
         }
@@ -220,14 +266,15 @@ struct ContentView: View {
         }
     }
 
-
     private var interceptorStatus: String {
         if !state.hasAccessibilityPermission { return "未授权" }
+        if state.needsInputMonitoringHint { return "需要输入监控" }
         if !state.masterEnabled { return "已关闭" }
         if !state.isInterceptorActive { return "已停止" }
-        if state.shouldIntercept { return "拦截中" }
-        return "待机中"
+        if state.isTapSuspended { return "待机中（已挂起）" }
+        return "拦截中"
     }
+
     private func statusRow(label: String, value: String) -> some View {
         HStack {
             Text(label).foregroundStyle(.secondary)

@@ -4,8 +4,8 @@ import SwiftUI
 /// 全局应用状态：持久化开关 + 运行时状态 + 业务计算属性
 ///
 /// 所有可变属性通过 `didSet` 自动持久化到 `UserDefaults`。
-/// 标记 `@MainActor` 因为 CGEventTap 回调在 main run loop 触发，
-/// 且 SwiftUI UI 也运行在 main actor。
+/// 标记 `@MainActor` 以配合 SwiftUI UI 与主线程协调器调度；
+/// 拦截线程通过锁保护的 `InterceptorConfig` 快照读取配置。
 @MainActor
 @Observable
 final class AppState {
@@ -64,13 +64,17 @@ final class AppState {
     var isDota2Frontmost: Bool = false {
         didSet { onConfigChanged?() }
     }
-    /// event tap 是否真的在运行（系统可能禁用）
+    /// event tap 是否已就绪（运行中或闲置挂起）
     var isInterceptorActive: Bool = false
+    /// 是否需要提示用户检查 macOS 输入监控权限
+    var needsInputMonitoringHint: Bool = false
     /// 权限检查是否已完成（首次启动用）
     var permissionChecked: Bool = false
 
-    /// 拦截配置变更回调（用于即时释放残留修饰键 / F 键）
+    /// 拦截配置变更回调（用于同步拦截线程配置并释放残留修饰键 / F 键）
     @ObservationIgnored var onConfigChanged: (@MainActor () -> Void)?
+    /// 手动刷新权限与拦截器健康状态回调
+    @ObservationIgnored var onRefreshRequested: (@MainActor () -> Void)?
 
     // MARK: - 计算属性
 
@@ -81,6 +85,11 @@ final class AppState {
         case .global: return true
         case .dotaOnly: return isDota2Frontmost
         }
+    }
+
+    /// 拦截器已就绪但当前处于闲置挂起状态
+    var isTapSuspended: Bool {
+        !shouldIntercept && isInterceptorActive
     }
 
     /// 供键盘拦截器使用的不可变配置快照
@@ -96,9 +105,11 @@ final class AppState {
 
     /// 状态栏图标 tooltip
     var statusBarTooltip: String {
-        if !masterEnabled { return "Dota Mac 助手 — 已关闭" }
         if !hasAccessibilityPermission { return "Dota Mac 助手 — 需要可访问性权限" }
-        if shouldIntercept {
+        if needsInputMonitoringHint { return "Dota Mac 助手 — 可能需要输入监控权限" }
+        if !masterEnabled { return "Dota Mac 助手 — 已关闭" }
+        if !isInterceptorActive { return "Dota Mac 助手 — 拦截器未启动" }
+        if shouldIntercept && isInterceptorActive {
             return "Dota Mac 助手 — 运行中（\(scope.label)）"
         }
         return "Dota Mac 助手 — 待机（\(scope.label)）"
@@ -106,9 +117,10 @@ final class AppState {
 
     /// 状态栏 SF Symbol
     var statusBarSymbol: String {
-        if !hasAccessibilityPermission { return "exclamationmark.shield" }
+        if !hasAccessibilityPermission || needsInputMonitoringHint { return "exclamationmark.shield" }
         if !masterEnabled { return "gamecontroller" }
-        if shouldIntercept { return "gamecontroller.fill" }
+        if !isInterceptorActive { return "exclamationmark.triangle" }
+        if shouldIntercept && isInterceptorActive { return "gamecontroller.fill" }
         return "gamecontroller"
     }
 

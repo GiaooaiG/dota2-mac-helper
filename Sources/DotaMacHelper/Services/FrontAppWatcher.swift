@@ -14,8 +14,11 @@ final class FrontAppWatcher {
     }
 
     func start() {
+        stop()
+
         // 初始检测
         update()
+        AppLogger.watcher.info("FrontAppWatcher started (isDota2Frontmost=\(self.state.isDota2Frontmost, privacy: .public))")
 
         // 监听前台应用切换
         observer = NSWorkspace.shared.notificationCenter.addObserver(
@@ -31,6 +34,7 @@ final class FrontAppWatcher {
         if let observer = observer {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
             self.observer = nil
+            AppLogger.watcher.info("FrontAppWatcher stopped")
         }
     }
 
@@ -39,6 +43,7 @@ final class FrontAppWatcher {
         let isDota = isDota2(frontApp)
         if isDota != state.isDota2Frontmost {
             state.isDota2Frontmost = isDota
+            AppLogger.watcher.info("Dota 2 frontmost changed: \(isDota, privacy: .public)")
         }
     }
 
