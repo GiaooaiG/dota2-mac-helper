@@ -1,6 +1,70 @@
 import AppKit
 import SwiftUI
 
+private struct RunningAppCandidate: Identifiable, Hashable, Sendable {
+    let id: String
+    let name: String
+}
+
+@MainActor
+@Observable
+fileprivate final class HotkeyRecorder {
+    var validationError: String? = nil
+    @ObservationIgnored private var monitor: Any?
+
+    func start(state: AppState) {
+        stop(state: state)
+        validationError = nil
+        state.isRecordingHotkey = true
+
+        let createdMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self, weak state] event in
+            let keyCode = event.keyCode
+            let flags = event.modifierFlags
+            var rawMods: UInt64 = 0
+            if flags.contains(.control) { rawMods |= PublicModifierMask.maskControl }
+            if flags.contains(.option) { rawMods |= PublicModifierMask.maskAlternate }
+            if flags.contains(.shift) { rawMods |= PublicModifierMask.maskShift }
+            if flags.contains(.command) { rawMods |= PublicModifierMask.maskCommand }
+
+            let consumed = MainActor.assumeIsolated { () -> Bool in
+                guard let self, let state, state.isRecordingHotkey else {
+                    return false
+                }
+                if keyCode == VirtualKey.escape {
+                    self.validationError = nil
+                    self.stop(state: state)
+                    return true
+                }
+                guard let binding = HotkeyBinding.validated(keyCode: keyCode, rawModifiers: rawMods) else {
+                    self.validationError = "请使用含 ⌃/⌥/⌘ 的组合键（不支持 Esc 或 ⌘Q）"
+                    return true
+                }
+                state.toggleHotkey = binding
+                self.validationError = nil
+                self.stop(state: state)
+                return true
+            }
+            return consumed ? nil : event
+        }
+
+        if let createdMonitor {
+            self.monitor = createdMonitor
+        } else {
+            state.isRecordingHotkey = false
+        }
+    }
+
+    func stop(state: AppState) {
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+            self.monitor = nil
+        }
+        if state.isRecordingHotkey {
+            state.isRecordingHotkey = false
+        }
+    }
+}
+
 /// 菜单栏弹窗主界面
 @MainActor
 struct ContentView: View {
@@ -8,6 +72,8 @@ struct ContentView: View {
     @State private var showCopiedFeedback = false
     @State private var copyFeedbackTask: Task<Void, Never>?
     @State private var showResetConfirmation = false
+    @State private var customBundleIdInput = ""
+    @State private var hotkeyRecorder = HotkeyRecorder()
 
     var body: some View {
         @Bindable var state = state
@@ -33,7 +99,7 @@ struct ContentView: View {
             Divider()
             footer
         }
-        .frame(width: 350, height: 580)
+        .frame(width: 360, height: 600)
         .background(.regularMaterial)
         .onAppear {
             state.onRefreshRequested?()
@@ -42,6 +108,8 @@ struct ContentView: View {
             copyFeedbackTask?.cancel()
             copyFeedbackTask = nil
             showCopiedFeedback = false
+            hotkeyRecorder.validationError = nil
+            hotkeyRecorder.stop(state: state)
         }
         .confirmationDialog(
             "确认恢复默认设置？",
@@ -49,11 +117,13 @@ struct ContentView: View {
             titleVisibility: .visible
         ) {
             Button("恢复默认", role: .destructive) {
+                hotkeyRecorder.validationError = nil
+                hotkeyRecorder.stop(state: state)
                 state.resetToDefaults()
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("将重置总开关、所有功能开关和生效范围为初始默认配置。")
+            Text("将重置总开关、所有功能开关、生效范围、自定义目标应用和全局快捷键为初始默认配置。")
         }
     }
 
@@ -90,7 +160,12 @@ struct ContentView: View {
         if state.needsInputMonitoringHint { return "可能需要输入监控权限" }
         if !state.masterEnabled { return "已关闭" }
         if !state.isInterceptorActive { return "拦截器未启动" }
-        if state.shouldIntercept { return "运行中 · \(state.scope.label)" }
+        if state.shouldIntercept {
+            if state.scope == .dotaOnly {
+                return "运行中 · \(state.activeTargetAppName ?? "Dota 2")"
+            }
+            return "运行中 · \(state.scope.label)"
+        }
         if state.scope == .dotaOnly && !state.isDota2Frontmost {
             return "待机 · 等待 Dota 2 启动"
         }
@@ -279,7 +354,7 @@ struct ContentView: View {
         .padding(.horizontal, 4)
     }
 
-    // MARK: - 生效范围
+    // MARK: - 生效范围与目标应用
     private var scopeSection: some View {
         @Bindable var state = state
         return VStack(alignment: .leading, spacing: 6) {
@@ -296,6 +371,139 @@ struct ContentView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .accessibilityLabel("生效范围")
+
+            DisclosureGroup("目标应用（默认 Dota 2 + \(state.customTargetApps.count) 个自定义）") {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Dota 2")
+                                .font(.caption)
+                            Text("com.valvesoftware.dota2")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text("内置")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(.secondary.opacity(0.12), in: Capsule())
+                    }
+
+                    ForEach(state.customTargetApps) { rule in
+                        Divider()
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(rule.displayName)
+                                    .font(.caption)
+                                    .lineLimit(1)
+                                Text(rule.bundleIdentifier)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Button(role: .destructive) {
+                                state.removeCustomTargetApp(bundleIdentifier: rule.bundleIdentifier)
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.caption)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("删除目标应用 \(rule.displayName)")
+                        }
+                    }
+
+                    Divider()
+
+                    Menu {
+                        let candidates = runningCandidateApps
+                        if candidates.isEmpty {
+                            Text("暂无可添加的运行中应用")
+                        } else {
+                            ForEach(candidates) { candidate in
+                                Button("\(candidate.name) (\(candidate.id))") {
+                                    _ = state.addCustomTargetApp(
+                                        bundleIdentifier: candidate.id,
+                                        displayName: candidate.name
+                                    )
+                                }
+                            }
+                        }
+                    } label: {
+                        Label("从运行中应用添加", systemImage: "plus.app")
+                            .font(.caption)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .menuStyle(.button)
+                    .controlSize(.small)
+                    .accessibilityLabel("从运行中应用添加")
+
+                    HStack(spacing: 6) {
+                        TextField("com.example.game", text: $customBundleIdInput)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.caption)
+                            .onSubmit {
+                                addManualTargetApp()
+                            }
+                            .accessibilityLabel("自定义应用 Bundle ID")
+                        Button("添加") {
+                            addManualTargetApp()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(TargetAppRule.normalized(bundleIdentifier: customBundleIdInput) == nil)
+                        .accessibilityLabel("添加自定义目标应用")
+                    }
+                }
+                .padding(.top, 6)
+                .padding(.horizontal, 4)
+            }
+            .font(.caption)
+            .padding(.horizontal, 4)
+            .padding(.top, 2)
+        }
+    }
+
+    private var runningCandidateApps: [RunningAppCandidate] {
+        let ownBundleId = Bundle.main.bundleIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let existingIds = Set(state.customTargetApps.map(\.bundleIdentifier))
+        var seen = Set<String>()
+        var result: [RunningAppCandidate] = []
+
+        for app in NSWorkspace.shared.runningApplications {
+            guard app.activationPolicy == .regular,
+                  let rawBid = app.bundleIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !rawBid.isEmpty else {
+                continue
+            }
+            let lowerBid = rawBid.lowercased()
+            if let ownBundleId, lowerBid == ownBundleId {
+                continue
+            }
+            if AppMatcher.dotaBundleIds.contains(lowerBid) {
+                continue
+            }
+            if existingIds.contains(lowerBid) {
+                continue
+            }
+            guard seen.insert(lowerBid).inserted else {
+                continue
+            }
+            let localized = app.localizedName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let displayName = (localized?.isEmpty == false) ? localized! : rawBid
+            result.append(RunningAppCandidate(id: rawBid, name: displayName))
+        }
+
+        return result.sorted {
+            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
+    }
+
+    private func addManualTargetApp() {
+        if state.addCustomTargetApp(bundleIdentifier: customBundleIdInput, displayName: nil) {
+            customBundleIdInput = ""
         }
     }
 
@@ -372,6 +580,53 @@ struct ContentView: View {
                     .padding(.horizontal, 4)
             }
 
+            Divider().padding(.vertical, 2)
+
+            HStack(spacing: 10) {
+                Image(systemName: "command.square")
+                    .foregroundStyle(.indigo)
+                    .frame(width: 22, height: 22)
+                    .background(.indigo.opacity(0.12), in: RoundedRectangle(cornerRadius: 5))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("全局开关快捷键").font(.subheadline)
+                    Text(state.toggleHotkey?.displayString ?? "未设置")
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(state.toggleHotkey != nil ? .primary : .secondary)
+                }
+                Spacer()
+                if state.toggleHotkey != nil {
+                    Button("清除") {
+                        hotkeyRecorder.validationError = nil
+                        hotkeyRecorder.stop(state: state)
+                        state.toggleHotkey = nil
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityLabel("清除全局开关快捷键")
+                }
+                Button(state.isRecordingHotkey ? "按下组合键…" : "录制") {
+                    if state.isRecordingHotkey {
+                        hotkeyRecorder.validationError = nil
+                        hotkeyRecorder.stop(state: state)
+                    } else {
+                        hotkeyRecorder.start(state: state)
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityLabel(state.isRecordingHotkey ? "取消录制全局开关快捷键" : "录制全局开关快捷键")
+            }
+            .padding(.vertical, 2)
+            .padding(.horizontal, 4)
+
+            if let validationError = hotkeyRecorder.validationError {
+                Text(validationError)
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+            }
+
             HStack(spacing: 8) {
                 Button {
                     copyDiagnostics()
@@ -412,7 +667,7 @@ struct ContentView: View {
                 .textCase(.uppercase)
                 .padding(.bottom, 2)
                 .padding(.horizontal, 4)
-            statusRow(label: "Dota 2 前台", value: state.isDota2Frontmost ? "是" : "否")
+            statusRow(label: "目标应用前台", value: state.activeTargetAppName.map { "是（\($0)）" } ?? "否")
             statusRow(label: "拦截器", value: interceptorStatus)
             statusRow(label: "权限", value: state.hasAccessibilityPermission ? "已授权" : "未授权")
         }
@@ -423,7 +678,9 @@ struct ContentView: View {
         if state.needsInputMonitoringHint { return "需要输入监控" }
         if !state.masterEnabled { return "已关闭" }
         if !state.isInterceptorActive { return "已停止" }
-        if state.isTapSuspended { return "待机中（已挂起）" }
+        if state.isTapSuspended {
+            return state.toggleHotkey != nil ? "待机中（监听热键）" : "待机中（已挂起）"
+        }
         return "拦截中"
     }
 
@@ -502,7 +759,9 @@ struct ContentView: View {
             "可访问性权限: \(state.hasAccessibilityPermission ? "已授权" : "未授权")",
             "输入监控权限: \(inputMonitoringGranted ? "已授权" : "未授权") (提示: \(state.needsInputMonitoringHint ? "是" : "否"))",
             "EventTap: \(interceptorStatus) (active=\(state.isInterceptorActive), suspended=\(state.isTapSuspended))",
-            "Dota 2 前台: \(state.isDota2Frontmost ? "是" : "否")",
+            "目标应用前台: \(state.activeTargetAppName.map { "是（\($0)）" } ?? "否")",
+            "自定义目标应用: \(state.customTargetApps.count)",
+            "全局开关快捷键: \(state.toggleHotkey?.displayString ?? "未设置")",
             "登录自启: \(state.launchAtLoginStatus.label)",
             "总开关: \(state.masterEnabled ? "开启" : "关闭")",
             "生效范围: \(state.scope.label)",

@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.4.0] - Build 5
+
+### Added
+- **Custom target applications (`TargetAppRule`, `AppMatcher`, `FrontAppWatcher`, `ContentView`)**:
+  - Added `TargetAppRule` (normalized lowercased & trimmed Bundle ID + display name, `Codable`/`Sendable`) and `AppMatcher.matchedAppName(..., customRules:)` with built-in Dota 2 priority over custom rules.
+  - Added `AppState.customTargetApps`, `activeTargetAppName`, `addCustomTargetApp`, `removeCustomTargetApp`, and `FrontAppWatcher.refreshNow()` to support custom target applications alongside built-in Dota 2 in `仅 Dota 2 生效` scope.
+  - Added an expandable target-apps panel in `ContentView` supporting adding from running `.regular` apps or manual Bundle ID entry, plus rule removal.
+- **Global toggle hotkey (`HotkeyBinding`, `KeyboardInterceptor`, `ContentView`)**:
+  - Added pure-Swift `HotkeyBinding` with validation (requiring Control, Option, or Command; rejecting bare keys, Shift-only, modifier-only keyCodes, Escape, and bare `Cmd+Q`), modifier-normalized matching, macOS symbol `displayString`, and strict `Codable` validation.
+  - Added `AppState.toggleHotkey`, `isRecordingHotkey`, and `InterceptorConfig.needsTapActive` awareness (`shouldIntercept || toggleHotkey != nil`) so the global toggle hotkey remains active even when interception is suspended or `masterEnabled` is off.
+  - Added pre-interception/pre-swap hotkey detection and paired `keyUp` swallowing in `EventTapEngine` wired to `AppState.masterEnabled.toggle()` via `AppCoordinator`.
+  - Added a strict-concurrency-safe local `NSEvent` hotkey recorder row in `ContentView` with `Esc` cancel, validation feedback, and clear action, plus updated status/diagnostics output.
+- **Core unit tests & version bump**:
+  - Added `HotkeyBindingTests` and expanded `AppMatcherTests` and `SettingsSnapshotTests` (including v1.0–v1.3 backward-compatible JSON decoding and safe element-by-element array recovery).
+  - Bumped `project.yml` to `1.4.0` (Build `5`).
+
 ## [1.3.0] - Build 4
 
 ### Added

@@ -44,6 +44,9 @@ final class AppCoordinator {
         interceptor.onActivityChanged = { [weak self] in
             self?.updatePermissionPolling()
         }
+        interceptor.onToggleMasterRequested = { [weak self] in
+            self?.state.masterEnabled.toggle()
+        }
         self.keyboardInterceptor = interceptor
 
         state.onConfigChanged = { [weak interceptor] in
@@ -82,6 +85,9 @@ final class AppCoordinator {
 
         // 3. 启动前台应用检测
         let watcher = FrontAppWatcher(state: state)
+        state.onTargetAppsChanged = { [weak watcher] in
+            watcher?.refreshNow()
+        }
         watcher.start()
         self.frontAppWatcher = watcher
 
@@ -110,12 +116,14 @@ final class AppCoordinator {
         }
 
         state.onConfigChanged = nil
+        state.onTargetAppsChanged = nil
         state.onRefreshRequested = nil
         state.onToggleLaunchAtLogin = nil
 
         frontAppWatcher?.stop()
         frontAppWatcher = nil
 
+        keyboardInterceptor?.onToggleMasterRequested = nil
         keyboardInterceptor?.stop()
         keyboardInterceptor = nil
     }

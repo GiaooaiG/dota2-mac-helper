@@ -10,7 +10,8 @@
 - **交换左 Command / Option** — 左侧 Win ↔ Alt 互换（适配 PC 键盘习惯）
 - **交换右 Command / Option** — 右侧 Win ↔ Alt 互换
 - **F1-F12 标准功能键** — 屏蔽媒体键，F1-F12 直接发送按键
-- **生效范围切换** — 仅 Dota 2 前台生效 / 全局生效
+- **生效范围切换 & 自定义目标应用** — 支持仅 Dota 2 / 全局生效，并可添加自定义目标应用（支持从运行中应用选择或手动输入 Bundle ID）
+- **全局开关快捷键** — 自定义含 `⌃`/`⌥`/`⌘` 的全局快捷键，在任何界面一键开启/关闭总开关（待机时自动维持热键监听）
 - **登录时自动启动** — 基于 macOS 原生 `SMAppService` 的开机自启与登录项快捷引导
 - **一键复制诊断信息 & 恢复默认** — 快速导出版本、权限与拦截器状态用于排查，支持确认后恢复默认配置
 - **闲置挂起与休眠自愈** — 非拦截时段自动挂起 `CGEventTap` 零空闲开销，系统唤醒自动检测并恢复拦截器
@@ -28,8 +29,8 @@
 2. 校验并解压压缩包，建议将 `DotaMacHelper.app` 拖入 `/Applications`（「应用程序」目录，原生登录自启功能要求应用位于标准应用目录）：
 
 ```bash
-shasum -a 256 -c DotaMacHelper-v1.3.0-macos.zip.sha256
-unzip DotaMacHelper-v1.3.0-macos.zip
+shasum -a 256 -c DotaMacHelper-v1.4.0-macos.zip.sha256
+unzip DotaMacHelper-v1.4.0-macos.zip
 ```
 
 3. 由于预构建产物未进行 Apple 公证，首次运行如遇 Gatekeeper 提示「无法验证开发者 / 已损坏」，可执行以下命令移除隔离属性后打开（或在「系统设置 > 隐私与安全」中点击「仍要打开」）：
@@ -113,13 +114,15 @@ swift test
 
 - **总开关**：一键启停所有拦截；关闭总开关后，功能列表会以半透明显示并立即释放任何按住的合成修饰键 / F 键
 - **6 个功能开关**：独立控制 `Command+Q/W`、`Command+H/M`、`Command+Space`、左/右 `Command ↔ Option` 互换、以及 `F1-F12` 标准功能键
-- **生效范围**：
-  - `仅 Dota 2 生效`：只在 Dota 2 在前台时拦截（默认；非 Dota 2 前台时自动挂起 EventTap）
+- **生效范围与自定义目标应用**：
+  - `仅 Dota 2 生效`：默认在 Dota 2 在前台时拦截（非目标应用前台时自动挂起 EventTap；若已设置全局快捷键则保持热键监听）
   - `全局生效`：任何时候都拦截（会影响日常使用，谨慎开启）
+  - **目标应用列表**：展开「目标应用」面板可从当前运行中的应用快速添加，或手动输入 Bundle ID 添加/移除自定义目标应用
 - **系统与工具**：
   - **登录时自动启动**：通过 macOS 原生 `SMAppService` 注册登录项
-  - **复制诊断信息**：将版本、系统版本、权限、EventTap、前台检测、登录自启及开关状态复制到剪贴板（不含任何敏感信息或按键记录）
-  - **恢复默认**：弹出二次确认框后将所有开关与生效范围重置为初始默认值
+  - **全局开关快捷键**：点击「录制」按下含 `⌃`/`⌥`/`⌘` 的组合键即可一键切换总开关（按 `Esc` 取消录制，不支持单键、仅 `⇧`、修饰键本身、`Esc` 或 `⌘Q`）
+  - **复制诊断信息**：将版本、系统版本、权限、EventTap、目标应用、全局快捷键、登录自启及开关状态复制到剪贴板（不含任何敏感信息或按键记录）
+  - **恢复默认**：弹出二次确认框后将所有开关、生效范围、自定义目标应用和全局快捷键重置为初始默认值
 
 ## 项目结构
 
@@ -137,7 +140,8 @@ dota2-mac-helper/
 │   ├── App/
 │   │   └── DotaMacHelperApp.swift            # @main 入口 + AppCoordinator + AppDelegate
 │   ├── Core/                                 # 纯 Swift 核心层（无 AppKit/CG 依赖）
-│   │   ├── AppMatcher.swift                  # Dota 2 bundle id / 进程名匹配
+│   │   ├── AppMatcher.swift                  # Dota 2 及自定义目标应用 bundle id / 进程名匹配
+│   │   ├── HotkeyBinding.swift               # 全局开关快捷键校验、匹配与显示模型
 │   │   ├── KeyConstants.swift                # 键码与修饰键掩码常量
 │   │   ├── MediaKeyRemapper.swift            # F1-F12 媒体键与特殊键重映射状态机
 │   │   ├── ModifierRemapper.swift            # 左右 Command/Option 侧位修饰键互换状态机
@@ -148,11 +152,11 @@ dota2-mac-helper/
 │   ├── Services/
 │   │   ├── AccessibilityPermission.swift     # 可访问性与输入监控权限检测及设置跳转
 │   │   ├── AppLogger.swift                   # OSLog 分类日志
-│   │   ├── FrontAppWatcher.swift             # 前台应用检测（Dota 2）
+│   │   ├── FrontAppWatcher.swift             # 前台应用检测（Dota 2 与自定义目标应用）
 │   │   ├── KeyboardInterceptor.swift         # 专用高优先级 EventTap 线程引擎与唤醒自愈
 │   │   └── LaunchAtLoginService.swift        # 原生 SMAppService 登录自启封装
 │   └── Views/
-│       └── ContentView.swift                 # 菜单栏弹窗 UI 与诊断信息导出
+│       └── ContentView.swift                 # 菜单栏弹窗 UI、快捷键录制与诊断信息导出
 ├── Tests/DotaMacHelperCoreTests/             # Core 单元测试（SwiftPM & Xcode 共用）
 └── Resources/
     ├── Info.plist                            # 由 xcodegen 生成

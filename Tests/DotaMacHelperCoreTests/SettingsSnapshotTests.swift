@@ -16,9 +16,18 @@ final class SettingsSnapshotTests: XCTestCase {
         XCTAssertTrue(defaults.swapRightCmdOpt)
         XCTAssertTrue(defaults.fkeysAsStandard)
         XCTAssertEqual(defaults.scope, .dotaOnly)
+        XCTAssertEqual(defaults.customTargetApps, [])
+        XCTAssertNil(defaults.toggleHotkey)
     }
 
     func testFullRoundTripEncodeDecode() throws {
+        let customApp = try XCTUnwrap(TargetAppRule.normalized(bundleIdentifier: "com.example.game", displayName: "Example Game"))
+        let hotkey = try XCTUnwrap(
+            HotkeyBinding.validated(
+                keyCode: 0x23,
+                rawModifiers: PublicModifierMask.maskControl | PublicModifierMask.maskAlternate
+            )
+        )
         let original = SettingsSnapshot(
             masterEnabled: true,
             blockCmdQ: false,
@@ -27,7 +36,9 @@ final class SettingsSnapshotTests: XCTestCase {
             swapLeftCmdOpt: false,
             swapRightCmdOpt: true,
             fkeysAsStandard: false,
-            scope: .global
+            scope: .global,
+            customTargetApps: [customApp],
+            toggleHotkey: hotkey
         )
 
         let data = try JSONEncoder().encode(original)
@@ -48,13 +59,15 @@ final class SettingsSnapshotTests: XCTestCase {
         XCTAssertEqual(decoded.swapRightCmdOpt, SettingsSnapshot.defaultValues.swapRightCmdOpt)
         XCTAssertEqual(decoded.fkeysAsStandard, SettingsSnapshot.defaultValues.fkeysAsStandard)
         XCTAssertEqual(decoded.scope, SettingsSnapshot.defaultValues.scope)
+        XCTAssertEqual(decoded.customTargetApps, [])
+        XCTAssertNil(decoded.toggleHotkey)
 
         let emptyDecoded = try JSONDecoder().decode(SettingsSnapshot.self, from: Data("{}".utf8))
         XCTAssertEqual(emptyDecoded, SettingsSnapshot.defaultValues)
     }
 
-    func testLegacyV10ToV12JSONDecodesNewShortcutFlagsAsFalse() throws {
-        let legacyJSON = """
+    func testLegacyV10ToV13JSONDecodesWithDefaultCustomAppsAndToggleHotkey() throws {
+        let legacyV10ToV12JSON = """
         {
           "masterEnabled": true,
           "blockCmdQ": true,
@@ -64,16 +77,75 @@ final class SettingsSnapshotTests: XCTestCase {
           "scope": "global"
         }
         """
-        let decoded = try JSONDecoder().decode(SettingsSnapshot.self, from: Data(legacyJSON.utf8))
+        let decodedV12 = try JSONDecoder().decode(SettingsSnapshot.self, from: Data(legacyV10ToV12JSON.utf8))
+
+        XCTAssertTrue(decodedV12.masterEnabled)
+        XCTAssertTrue(decodedV12.blockCmdQ)
+        XCTAssertFalse(decodedV12.blockCmdHM)
+        XCTAssertFalse(decodedV12.blockCmdSpace)
+        XCTAssertFalse(decodedV12.swapLeftCmdOpt)
+        XCTAssertTrue(decodedV12.swapRightCmdOpt)
+        XCTAssertFalse(decodedV12.fkeysAsStandard)
+        XCTAssertEqual(decodedV12.scope, .global)
+        XCTAssertEqual(decodedV12.customTargetApps, [])
+        XCTAssertNil(decodedV12.toggleHotkey)
+
+        let legacyV13JSON = """
+        {
+          "masterEnabled": true,
+          "blockCmdQ": true,
+          "blockCmdHM": true,
+          "blockCmdSpace": true,
+          "swapLeftCmdOpt": true,
+          "swapRightCmdOpt": false,
+          "fkeysAsStandard": true,
+          "scope": "dotaOnly"
+        }
+        """
+        let decodedV13 = try JSONDecoder().decode(SettingsSnapshot.self, from: Data(legacyV13JSON.utf8))
+        XCTAssertTrue(decodedV13.blockCmdHM)
+        XCTAssertTrue(decodedV13.blockCmdSpace)
+        XCTAssertEqual(decodedV13.scope, .dotaOnly)
+        XCTAssertEqual(decodedV13.customTargetApps, [])
+        XCTAssertNil(decodedV13.toggleHotkey)
+    }
+
+    func testCustomTargetAppsDecodesSafelyAndDeduplicatesPreservingOrder() throws {
+        let json = """
+        {
+          "masterEnabled": true,
+          "customTargetApps": [
+            {"bundleIdentifier": "com.first.app", "displayName": "First"},
+            {"bundleIdentifier": "   ", "displayName": "Invalid Empty"},
+            "not-an-object",
+            {"bundleIdentifier": "COM.FIRST.APP", "displayName": "Duplicate Uppercase"},
+            {"bundleIdentifier": "com.second.app", "displayName": "Second"}
+          ]
+        }
+        """
+        let decoded = try JSONDecoder().decode(SettingsSnapshot.self, from: Data(json.utf8))
 
         XCTAssertTrue(decoded.masterEnabled)
-        XCTAssertTrue(decoded.blockCmdQ)
-        XCTAssertFalse(decoded.blockCmdHM)
-        XCTAssertFalse(decoded.blockCmdSpace)
-        XCTAssertFalse(decoded.swapLeftCmdOpt)
-        XCTAssertTrue(decoded.swapRightCmdOpt)
-        XCTAssertFalse(decoded.fkeysAsStandard)
-        XCTAssertEqual(decoded.scope, .global)
+        XCTAssertEqual(decoded.customTargetApps.count, 2)
+        XCTAssertEqual(decoded.customTargetApps[0].bundleIdentifier, "com.first.app")
+        XCTAssertEqual(decoded.customTargetApps[0].displayName, "First")
+        XCTAssertEqual(decoded.customTargetApps[1].bundleIdentifier, "com.second.app")
+        XCTAssertEqual(decoded.customTargetApps[1].displayName, "Second")
+    }
+
+    func testInvalidToggleHotkeyAndNonArrayCustomAppsFallBackSafely() throws {
+        let json = """
+        {
+          "masterEnabled": true,
+          "customTargetApps": "invalid-not-array",
+          "toggleHotkey": {"keyCode": 0, "modifiers": 0}
+        }
+        """
+        let decoded = try JSONDecoder().decode(SettingsSnapshot.self, from: Data(json.utf8))
+
+        XCTAssertTrue(decoded.masterEnabled)
+        XCTAssertEqual(decoded.customTargetApps, [])
+        XCTAssertNil(decoded.toggleHotkey)
     }
 
     func testInvalidScopeFallsBackToDefaultScopeWithoutWipingOtherFields() throws {
@@ -138,13 +210,17 @@ final class SettingsSnapshotTests: XCTestCase {
         )
         XCTAssertFalse(a.blockCmdHM)
         XCTAssertFalse(a.blockCmdSpace)
+        XCTAssertNil(a.toggleHotkey)
         XCTAssertEqual(a, b)
         XCTAssertNotEqual(a, c)
         XCTAssertNotEqual(a, d)
         XCTAssertNotEqual(a, e)
     }
 
-    func testInterceptorConfigNeedsTapActiveMatchesShouldIntercept() {
+    func testInterceptorConfigNeedsTapActiveWithShouldInterceptAndToggleHotkey() throws {
+        let hotkey = try XCTUnwrap(
+            HotkeyBinding.validated(keyCode: 0x23, rawModifiers: PublicModifierMask.maskControl)
+        )
         var config = InterceptorConfig(
             shouldIntercept: false,
             blockCmdQ: true,
@@ -152,6 +228,12 @@ final class SettingsSnapshotTests: XCTestCase {
             swapRightCmdOpt: true,
             fkeysAsStandard: true
         )
+        XCTAssertFalse(config.needsTapActive)
+
+        config.toggleHotkey = hotkey
+        XCTAssertTrue(config.needsTapActive)
+
+        config.toggleHotkey = nil
         XCTAssertFalse(config.needsTapActive)
 
         config.shouldIntercept = true

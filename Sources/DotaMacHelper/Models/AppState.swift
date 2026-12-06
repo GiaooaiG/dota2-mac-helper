@@ -43,6 +43,18 @@ final class AppState {
     var scope: ScopeMode {
         didSet { persistAndNotify() }
     }
+    /// 自定义目标应用规则
+    var customTargetApps: [TargetAppRule] {
+        didSet {
+            guard !isBatchUpdating else { return }
+            persistAndNotify()
+            onTargetAppsChanged?()
+        }
+    }
+    /// 全局开关快捷键
+    var toggleHotkey: HotkeyBinding? {
+        didSet { persistAndNotify() }
+    }
 
     // MARK: - 运行时状态（不持久化）
 
@@ -50,8 +62,14 @@ final class AppState {
     var hasAccessibilityPermission: Bool = false {
         didSet { onConfigChanged?() }
     }
-    /// Dota 2 是否在前台
+    /// 目标应用（Dota 2 或自定义规则）是否在前台
     var isDota2Frontmost: Bool = false {
+        didSet { onConfigChanged?() }
+    }
+    /// 当前命中的前台目标应用显示名称
+    var activeTargetAppName: String? = nil
+    /// 是否正在录制全局快捷键
+    var isRecordingHotkey: Bool = false {
         didSet { onConfigChanged?() }
     }
     /// event tap 是否已就绪（运行中或闲置挂起）
@@ -67,6 +85,8 @@ final class AppState {
 
     /// 拦截配置变更回调（用于同步拦截线程配置并释放残留修饰键 / F 键）
     @ObservationIgnored var onConfigChanged: (@MainActor () -> Void)?
+    /// 自定义目标应用列表变更回调（用于刷新前台应用匹配状态）
+    @ObservationIgnored var onTargetAppsChanged: (@MainActor () -> Void)?
     /// 手动刷新权限与拦截器健康状态回调
     @ObservationIgnored var onRefreshRequested: (@MainActor () -> Void)?
     /// 切换登录自启回调
@@ -76,7 +96,7 @@ final class AppState {
 
     /// 当前是否应该拦截键盘（综合判断）
     var shouldIntercept: Bool {
-        guard masterEnabled, hasAccessibilityPermission else { return false }
+        guard masterEnabled, hasAccessibilityPermission, !isRecordingHotkey else { return false }
         switch scope {
         case .global: return true
         case .dotaOnly: return isDota2Frontmost
@@ -97,7 +117,8 @@ final class AppState {
             blockCmdSpace: blockCmdSpace,
             swapLeftCmdOpt: swapLeftCmdOpt,
             swapRightCmdOpt: swapRightCmdOpt,
-            fkeysAsStandard: fkeysAsStandard
+            fkeysAsStandard: fkeysAsStandard,
+            toggleHotkey: isRecordingHotkey ? nil : toggleHotkey
         )
     }
 
@@ -145,6 +166,8 @@ final class AppState {
         self.swapRightCmdOpt = snap.swapRightCmdOpt
         self.fkeysAsStandard = snap.fkeysAsStandard
         self.scope = snap.scope
+        self.customTargetApps = snap.customTargetApps
+        self.toggleHotkey = snap.toggleHotkey
     }
 
     private func persistAndNotify() {
@@ -162,7 +185,9 @@ final class AppState {
             swapLeftCmdOpt: swapLeftCmdOpt,
             swapRightCmdOpt: swapRightCmdOpt,
             fkeysAsStandard: fkeysAsStandard,
-            scope: scope
+            scope: scope,
+            customTargetApps: customTargetApps,
+            toggleHotkey: toggleHotkey
         )
         if let data = try? JSONEncoder().encode(snap) {
             defaults.set(data, forKey: settingsKey)
@@ -170,6 +195,31 @@ final class AppState {
     }
 
     // MARK: - 业务方法
+
+    /// 添加自定义目标应用（规范化并阻止与内置 Dota 2 或已有规则重复）
+    @discardableResult
+    func addCustomTargetApp(bundleIdentifier: String, displayName: String? = nil) -> Bool {
+        guard let rule = TargetAppRule.normalized(bundleIdentifier: bundleIdentifier, displayName: displayName) else {
+            return false
+        }
+        guard !AppMatcher.dotaBundleIds.contains(rule.bundleIdentifier) else {
+            return false
+        }
+        guard !customTargetApps.contains(where: { $0.bundleIdentifier == rule.bundleIdentifier }) else {
+            return false
+        }
+        customTargetApps.append(rule)
+        return true
+    }
+
+    /// 移除指定 Bundle ID 的自定义目标应用
+    func removeCustomTargetApp(bundleIdentifier: String) {
+        let target = bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard customTargetApps.contains(where: { $0.bundleIdentifier == target }) else {
+            return
+        }
+        customTargetApps.removeAll { $0.bundleIdentifier == target }
+    }
 
     /// 恢复所有持久化设置到默认值（批量重置，仅保存与同步一次）
     func resetToDefaults() {
@@ -183,9 +233,12 @@ final class AppState {
         swapRightCmdOpt = defaults.swapRightCmdOpt
         fkeysAsStandard = defaults.fkeysAsStandard
         scope = defaults.scope
+        customTargetApps = defaults.customTargetApps
+        toggleHotkey = defaults.toggleHotkey
         isBatchUpdating = false
 
         save()
         onConfigChanged?()
+        onTargetAppsChanged?()
     }
 }

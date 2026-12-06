@@ -25,6 +25,7 @@ final class KeyboardInterceptor {
     private let state: AppState
     private var engine: EventTapEngine?
     var onActivityChanged: (@MainActor () -> Void)?
+    var onToggleMasterRequested: (@MainActor () -> Void)?
 
     init(state: AppState) {
         self.state = state
@@ -58,6 +59,11 @@ final class KeyboardInterceptor {
                 Task { @MainActor [weak self, weak stoppedEngine] in
                     guard let self, let stoppedEngine else { return }
                     self.handleUnexpectedTapStop(for: stoppedEngine)
+                }
+            },
+            onToggleMasterRequested: { [weak self] in
+                Task { @MainActor [weak self] in
+                    self?.onToggleMasterRequested?()
                 }
             }
         )
@@ -159,6 +165,7 @@ private final class EventTapEngine: @unchecked Sendable {
     private let startSemaphore = DispatchSemaphore(value: 0)
     private let exitSemaphore = DispatchSemaphore(value: 0)
     private let onUnexpectedStop: @Sendable (EventTapEngine) -> Void
+    private let onToggleMasterRequested: @Sendable () -> Void
 
     // 以下状态仅在专用 EventTap 线程上独占读写
     private var eventTap: CFMachPort?
@@ -166,6 +173,7 @@ private final class EventTapEngine: @unchecked Sendable {
     private var modifierRemapper = ModifierRemapState()
     private var mediaRemapper = MediaKeyRemapperState()
     private var shortcutBlocker = ShortcutBlockerState()
+    private var swallowedHotkeyCode: UInt16? = nil
 
     private var wasIntercepting = false
     private var lastSwapLeft = false
@@ -174,6 +182,7 @@ private final class EventTapEngine: @unchecked Sendable {
     private var lastBlockCmdQ = false
     private var lastBlockCmdHM = false
     private var lastBlockCmdSpace = false
+    private var lastToggleHotkey: HotkeyBinding? = nil
 
     /// 合成事件标记魔数：合成事件在 eventSourceUserData 字段写入此值，
     /// callback 检查到则跳过处理，防止「合成→回调→再合成」死循环。
@@ -181,10 +190,12 @@ private final class EventTapEngine: @unchecked Sendable {
 
     init(
         initialConfig: InterceptorConfig,
-        onUnexpectedStop: @escaping @Sendable (EventTapEngine) -> Void
+        onUnexpectedStop: @escaping @Sendable (EventTapEngine) -> Void,
+        onToggleMasterRequested: @escaping @Sendable () -> Void
     ) {
         self.configLock = OSAllocatedUnfairLock(initialState: initialConfig)
         self.onUnexpectedStop = onUnexpectedStop
+        self.onToggleMasterRequested = onToggleMasterRequested
     }
 
     var isRunning: Bool {
@@ -344,6 +355,7 @@ private final class EventTapEngine: @unchecked Sendable {
         self.lastBlockCmdQ = initialConfig.blockCmdQ
         self.lastBlockCmdHM = initialConfig.blockCmdHM
         self.lastBlockCmdSpace = initialConfig.blockCmdSpace
+        self.lastToggleHotkey = initialConfig.toggleHotkey
 
         CFRunLoopAddSource(runLoop, source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: initialConfig.needsTapActive)
@@ -386,6 +398,8 @@ private final class EventTapEngine: @unchecked Sendable {
         lastBlockCmdQ = false
         lastBlockCmdHM = false
         lastBlockCmdSpace = false
+        lastToggleHotkey = nil
+        swallowedHotkeyCode = nil
 
         CGEvent.tapEnable(tap: tap, enable: false)
         CFRunLoopRemoveSource(runLoop, source, .commonModes)
@@ -450,6 +464,11 @@ private final class EventTapEngine: @unchecked Sendable {
     // MARK: - 残留按键释放
 
     private func releaseStuckKeysIfNeeded(for config: InterceptorConfig) {
+        if config.toggleHotkey == nil || config.toggleHotkey != lastToggleHotkey {
+            swallowedHotkeyCode = nil
+        }
+        lastToggleHotkey = config.toggleHotkey
+
         if !config.shouldIntercept {
             if wasIntercepting ||
                 !modifierRemapper.activeSyntheticModifiers.isEmpty ||
@@ -570,6 +589,7 @@ private final class EventTapEngine: @unchecked Sendable {
                             swapRightCmdOpt: false,
                             fkeysAsStandard: false
                         ))
+                        swallowedHotkeyCode = nil
                         onUnexpectedStop(self)
                     }
                 } else {
@@ -594,6 +614,30 @@ private final class EventTapEngine: @unchecked Sendable {
         // 读取最新配置快照并同步释放失焦/关闭开关时可能卡住的按键
         let config = configLock.withLock { $0 }
         releaseStuckKeysIfNeeded(for: config)
+
+        // 全局开关快捷键检测（在 shouldIntercept 短路与 swapFlags 之前执行）
+        if let hotkey = config.toggleHotkey {
+            if type == .keyDown || type == .keyUp {
+                let rawKeyInt = event.getIntegerValueField(.keyboardEventKeycode)
+                if let rawKeyCode = UInt16(exactly: rawKeyInt) {
+                    if type == .keyDown {
+                        if hotkey.matches(keyCode: rawKeyCode, rawModifiers: event.flags.rawValue) {
+                            swallowedHotkeyCode = rawKeyCode
+                            if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+                                AppLogger.interceptor.info("Global toggle hotkey triggered (keyCode=\(rawKeyCode, privacy: .public))")
+                                onToggleMasterRequested()
+                            }
+                            return false
+                        }
+                    } else if swallowedHotkeyCode == rawKeyCode {
+                        swallowedHotkeyCode = nil
+                        return false
+                    }
+                }
+            }
+        } else {
+            swallowedHotkeyCode = nil
+        }
 
         // 快速短路 1：未启用拦截
         guard config.shouldIntercept else {

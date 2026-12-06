@@ -23,6 +23,7 @@ public enum VirtualKey: Sendable {
     public static let h: UInt16 = 0x04
     public static let m: UInt16 = 0x2E
     public static let space: UInt16 = 0x31
+    public static let escape: UInt16 = 0x35
 
     public static let leftCommand: UInt16 = 0x37
     public static let rightCommand: UInt16 = 0x36
