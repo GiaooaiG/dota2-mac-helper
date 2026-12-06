@@ -1,19 +1,6 @@
 import Foundation
 import SwiftUI
 
-/// 拦截生效范围
-enum ScopeMode: String, CaseIterable, Codable {
-    case global
-    case dotaOnly
-
-    var label: String {
-        switch self {
-        case .global: return "全局生效"
-        case .dotaOnly: return "仅 Dota 2 生效"
-        }
-    }
-}
-
 /// 全局应用状态：持久化开关 + 运行时状态 + 业务计算属性
 ///
 /// 所有可变属性通过 `didSet` 自动持久化到 `UserDefaults`。
@@ -26,39 +13,64 @@ final class AppState {
 
     /// 总开关
     var masterEnabled: Bool {
-        didSet { save() }
+        didSet {
+            save()
+            onConfigChanged?()
+        }
     }
     /// 屏蔽 Command+Q
     var blockCmdQ: Bool {
-        didSet { save() }
+        didSet {
+            save()
+            onConfigChanged?()
+        }
     }
     /// 交换左 Command / Option
     var swapLeftCmdOpt: Bool {
-        didSet { save() }
+        didSet {
+            save()
+            onConfigChanged?()
+        }
     }
     /// 交换右 Command / Option
     var swapRightCmdOpt: Bool {
-        didSet { save() }
+        didSet {
+            save()
+            onConfigChanged?()
+        }
     }
     /// F1-F12 回归标准功能键
     var fkeysAsStandard: Bool {
-        didSet { save() }
+        didSet {
+            save()
+            onConfigChanged?()
+        }
     }
     /// 生效范围
     var scope: ScopeMode {
-        didSet { save() }
+        didSet {
+            save()
+            onConfigChanged?()
+        }
     }
 
     // MARK: - 运行时状态（不持久化）
 
     /// 是否已获得可访问性权限
-    var hasAccessibilityPermission: Bool = false
+    var hasAccessibilityPermission: Bool = false {
+        didSet { onConfigChanged?() }
+    }
     /// Dota 2 是否在前台
-    var isDota2Frontmost: Bool = false
+    var isDota2Frontmost: Bool = false {
+        didSet { onConfigChanged?() }
+    }
     /// event tap 是否真的在运行（系统可能禁用）
     var isInterceptorActive: Bool = false
     /// 权限检查是否已完成（首次启动用）
     var permissionChecked: Bool = false
+
+    /// 拦截配置变更回调（用于即时释放残留修饰键 / F 键）
+    @ObservationIgnored var onConfigChanged: (@MainActor () -> Void)?
 
     // MARK: - 计算属性
 
@@ -69,6 +81,17 @@ final class AppState {
         case .global: return true
         case .dotaOnly: return isDota2Frontmost
         }
+    }
+
+    /// 供键盘拦截器使用的不可变配置快照
+    var interceptorConfig: InterceptorConfig {
+        InterceptorConfig(
+            shouldIntercept: shouldIntercept,
+            blockCmdQ: blockCmdQ,
+            swapLeftCmdOpt: swapLeftCmdOpt,
+            swapRightCmdOpt: swapRightCmdOpt,
+            fkeysAsStandard: fkeysAsStandard
+        )
     }
 
     /// 状态栏图标 tooltip
@@ -91,51 +114,29 @@ final class AppState {
 
     // MARK: - 持久化
 
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
     private let settingsKey = "com.dotamac.helper.settings.v1"
 
-    /// 持久化的设置快照（只包含需要序列化的字段）
-    private struct Snapshot: Codable {
-        var masterEnabled: Bool
-        var blockCmdQ: Bool
-        var swapLeftCmdOpt: Bool
-        var swapRightCmdOpt: Bool
-        var fkeysAsStandard: Bool
-        var scope: ScopeMode
-    }
-
-    init() {
-        // 默认值（首次启动）
-        let defaults = Snapshot(
-            masterEnabled: false,
-            blockCmdQ: true,
-            swapLeftCmdOpt: true,
-            swapRightCmdOpt: true,
-            fkeysAsStandard: true,
-            scope: .dotaOnly
-        )
-
-        // 从 UserDefaults 加载
-        if let data = UserDefaults.standard.data(forKey: "com.dotamac.helper.settings.v1"),
-           let snap = try? JSONDecoder().decode(Snapshot.self, from: data) {
-            self.masterEnabled = snap.masterEnabled
-            self.blockCmdQ = snap.blockCmdQ
-            self.swapLeftCmdOpt = snap.swapLeftCmdOpt
-            self.swapRightCmdOpt = snap.swapRightCmdOpt
-            self.fkeysAsStandard = snap.fkeysAsStandard
-            self.scope = snap.scope
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let snap: SettingsSnapshot
+        if let data = defaults.data(forKey: settingsKey),
+           let decoded = try? JSONDecoder().decode(SettingsSnapshot.self, from: data) {
+            snap = decoded
         } else {
-            self.masterEnabled = defaults.masterEnabled
-            self.blockCmdQ = defaults.blockCmdQ
-            self.swapLeftCmdOpt = defaults.swapLeftCmdOpt
-            self.swapRightCmdOpt = defaults.swapRightCmdOpt
-            self.fkeysAsStandard = defaults.fkeysAsStandard
-            self.scope = defaults.scope
+            snap = .defaultValues
         }
+
+        self.masterEnabled = snap.masterEnabled
+        self.blockCmdQ = snap.blockCmdQ
+        self.swapLeftCmdOpt = snap.swapLeftCmdOpt
+        self.swapRightCmdOpt = snap.swapRightCmdOpt
+        self.fkeysAsStandard = snap.fkeysAsStandard
+        self.scope = snap.scope
     }
 
     private func save() {
-        let snap = Snapshot(
+        let snap = SettingsSnapshot(
             masterEnabled: masterEnabled,
             blockCmdQ: blockCmdQ,
             swapLeftCmdOpt: swapLeftCmdOpt,

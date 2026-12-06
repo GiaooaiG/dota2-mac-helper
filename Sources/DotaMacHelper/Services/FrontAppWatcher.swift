@@ -9,15 +9,6 @@ final class FrontAppWatcher {
     private let state: AppState
     private var observer: NSObjectProtocol?
 
-    /// Dota 2 的 bundle id 集合
-    private static let dotaBundleIds: Set<String> = [
-        "com.valvesoftware.dota2",
-    ]
-    /// Dota 2 的进程名兜底匹配
-    private static let dotaProcessKeywords: Set<String> = [
-        "dota2",
-    ]
-
     init(state: AppState) {
         self.state = state
     }
@@ -53,20 +44,10 @@ final class FrontAppWatcher {
 
     private func isDota2(_ app: NSRunningApplication?) -> Bool {
         guard let app = app else { return false }
-        // 优先用 bundle id
-        if let bid = app.bundleIdentifier, Self.dotaBundleIds.contains(bid) {
-            return true
-        }
-        // 兜底：进程名或 executableURL
-        if let name = app.localizedName?.lowercased(),
-           Self.dotaProcessKeywords.contains(where: { name.contains($0) }) {
-            return true
-        }
-        if let execURL = app.executableURL,
-           let last = execURL.lastPathComponent.lowercased() as String?,
-           Self.dotaProcessKeywords.contains(where: { last.contains($0) }) {
-            return true
-        }
-        return false
+        return AppMatcher.isTargetApp(
+            bundleIdentifier: app.bundleIdentifier,
+            localizedName: app.localizedName,
+            executableName: app.executableURL?.lastPathComponent
+        )
     }
 }

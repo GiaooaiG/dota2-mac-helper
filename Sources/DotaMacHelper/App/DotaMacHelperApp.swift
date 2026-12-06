@@ -34,17 +34,22 @@ final class AppCoordinator {
         // 1. 权限检查（首次）
         refreshPermission()
 
-        // 2. 启动前台应用检测
+        // 2. 初始化键盘拦截器并在配置变更时立即释放残留按键
+        let interceptor = KeyboardInterceptor(state: state)
+        self.keyboardInterceptor = interceptor
+        state.onConfigChanged = { [weak interceptor] in
+            interceptor?.releaseStuckKeysIfNeeded()
+        }
+
+        // 3. 启动前台应用检测
         let watcher = FrontAppWatcher(state: state)
         watcher.start()
         self.frontAppWatcher = watcher
 
-        // 3. 启动键盘拦截
-        let interceptor = KeyboardInterceptor(state: state)
+        // 4. 启动键盘拦截
         interceptor.start()
-        self.keyboardInterceptor = interceptor
 
-        // 4. 定期复查权限（用户可能在系统设置里刚授权）
+        // 5. 定期复查权限（用户可能在系统设置里刚授权）
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.refreshPermission()
@@ -86,6 +91,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let coordinator = AppCoordinator()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            return
+        }
         coordinator.start()
     }
 }

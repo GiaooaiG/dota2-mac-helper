@@ -1,0 +1,99 @@
+import Foundation
+
+/// 拦截生效范围
+public enum ScopeMode: String, CaseIterable, Codable, Sendable {
+    case global
+    case dotaOnly
+
+    public var label: String {
+        switch self {
+        case .global: return "全局生效"
+        case .dotaOnly: return "仅 Dota 2 生效"
+        }
+    }
+}
+
+/// 持久化的设置快照（向后兼容缺省字段与未知范围值）
+public struct SettingsSnapshot: Codable, Equatable, Sendable {
+    public var masterEnabled: Bool
+    public var blockCmdQ: Bool
+    public var swapLeftCmdOpt: Bool
+    public var swapRightCmdOpt: Bool
+    public var fkeysAsStandard: Bool
+    public var scope: ScopeMode
+
+    public static let defaultValues = SettingsSnapshot(
+        masterEnabled: false,
+        blockCmdQ: true,
+        swapLeftCmdOpt: true,
+        swapRightCmdOpt: true,
+        fkeysAsStandard: true,
+        scope: .dotaOnly
+    )
+
+    public init(
+        masterEnabled: Bool = false,
+        blockCmdQ: Bool = true,
+        swapLeftCmdOpt: Bool = true,
+        swapRightCmdOpt: Bool = true,
+        fkeysAsStandard: Bool = true,
+        scope: ScopeMode = .dotaOnly
+    ) {
+        self.masterEnabled = masterEnabled
+        self.blockCmdQ = blockCmdQ
+        self.swapLeftCmdOpt = swapLeftCmdOpt
+        self.swapRightCmdOpt = swapRightCmdOpt
+        self.fkeysAsStandard = fkeysAsStandard
+        self.scope = scope
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case masterEnabled
+        case blockCmdQ
+        case swapLeftCmdOpt
+        case swapRightCmdOpt
+        case fkeysAsStandard
+        case scope
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let defaults = Self.defaultValues
+
+        self.masterEnabled = try container.decodeIfPresent(Bool.self, forKey: .masterEnabled) ?? defaults.masterEnabled
+        self.blockCmdQ = try container.decodeIfPresent(Bool.self, forKey: .blockCmdQ) ?? defaults.blockCmdQ
+        self.swapLeftCmdOpt = try container.decodeIfPresent(Bool.self, forKey: .swapLeftCmdOpt) ?? defaults.swapLeftCmdOpt
+        self.swapRightCmdOpt = try container.decodeIfPresent(Bool.self, forKey: .swapRightCmdOpt) ?? defaults.swapRightCmdOpt
+        self.fkeysAsStandard = try container.decodeIfPresent(Bool.self, forKey: .fkeysAsStandard) ?? defaults.fkeysAsStandard
+
+        if let scopeRaw = try? container.decodeIfPresent(String.self, forKey: .scope),
+           let parsedScope = ScopeMode(rawValue: scopeRaw) {
+            self.scope = parsedScope
+        } else {
+            self.scope = defaults.scope
+        }
+    }
+}
+
+/// 拦截器所需的不可变配置快照
+public struct InterceptorConfig: Equatable, Sendable {
+    public var shouldIntercept: Bool
+    public var blockCmdQ: Bool
+    public var swapLeftCmdOpt: Bool
+    public var swapRightCmdOpt: Bool
+    public var fkeysAsStandard: Bool
+
+    public init(
+        shouldIntercept: Bool,
+        blockCmdQ: Bool,
+        swapLeftCmdOpt: Bool,
+        swapRightCmdOpt: Bool,
+        fkeysAsStandard: Bool
+    ) {
+        self.shouldIntercept = shouldIntercept
+        self.blockCmdQ = blockCmdQ
+        self.swapLeftCmdOpt = swapLeftCmdOpt
+        self.swapRightCmdOpt = swapRightCmdOpt
+        self.fkeysAsStandard = fkeysAsStandard
+    }
+}
