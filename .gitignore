@@ -40,9 +40,10 @@ Package.resolved
 .vscode/
 .idea/
 
-# opencode 工作目录
+# opencode / agent 工作目录
 .omo/
 .hermes/
+.agents/
 
 # xcodegen 生成产物（build 时重新生成）
 Resources/Info.plist

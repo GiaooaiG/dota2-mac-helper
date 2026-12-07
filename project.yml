@@ -17,6 +17,12 @@ settings:
     CODE_SIGN_IDENTITY: "-"
     SWIFT_STRICT_CONCURRENCY: complete
     DEAD_CODE_STRIPPING: YES
+  configs:
+    Debug:
+      ONLY_ACTIVE_ARCH: YES
+    Release:
+      ARCHS: "arm64 x86_64"
+      ONLY_ACTIVE_ARCH: NO
 targets:
   DotaMacHelper:
     type: application
@@ -24,7 +30,6 @@ targets:
     deploymentTarget: "14.0"
     sources:
       - path: Sources/DotaMacHelper
-    resources:
       - path: Resources/Assets.xcassets
     info:
       path: Resources/Info.plist
@@ -45,12 +50,13 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dotamac.helper
         PRODUCT_NAME: DotaMacHelper
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   DotaMacHelperTests:
     type: bundle.unit-test
     platform: macOS
     deploymentTarget: "14.0"
     sources:
-      - path: Tests/DotaMacHelperCoreTests
+      - path: Tests/DotaMacHelperAppTests
     dependencies:
       - target: DotaMacHelper
     settings:

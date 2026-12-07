@@ -22,7 +22,19 @@ jobs:
         run: brew install xcodegen
 
       - name: Generate Xcode project
-        run: xcodegen generate
+        run: |
+          set +e
+          XCODEGEN_LOG="$(xcodegen generate 2>&1)"
+          XCODEGEN_STATUS=$?
+          set -e
+          printf '%s\n' "$XCODEGEN_LOG"
+          if [[ "$XCODEGEN_STATUS" -ne 0 ]]; then
+            exit "$XCODEGEN_STATUS"
+          fi
+          if printf '%s\n' "$XCODEGEN_LOG" | grep -qiE 'Unknown key|Warning:'; then
+            echo "Error: xcodegen emitted warnings" >&2
+            exit 1
+          fi
 
       - name: Run SwiftPM Core tests
         run: swift test
@@ -33,6 +45,7 @@ jobs:
           -project DotaMacHelper.xcodeproj
           -scheme DotaMacHelper
           -configuration Debug
+          -destination "platform=macOS,arch=$(uname -m)"
           test
           CODE_SIGN_IDENTITY="-"
           CODE_SIGNING_REQUIRED=NO
@@ -44,10 +57,53 @@ jobs:
           -project DotaMacHelper.xcodeproj
           -scheme DotaMacHelper
           -configuration Release
+          -destination 'generic/platform=macOS'
           build
           -derivedDataPath build/DerivedData
           CODE_SIGN_IDENTITY="-"
           CODE_SIGNING_REQUIRED=NO
+
+      - name: Verify Release app bundle
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release/DotaMacHelper.app"
+          BIN_PATH="$APP_PATH/Contents/MacOS/DotaMacHelper"
+          ICON_PATH="$APP_PATH/Contents/Resources/AppIcon.icns"
+          CAR_PATH="$APP_PATH/Contents/Resources/Assets.car"
+          PLIST_PATH="$APP_PATH/Contents/Info.plist"
+
+          test -d "$APP_PATH"
+          test -x "$BIN_PATH"
+          ls -lh "$APP_PATH/Contents/Resources/"
+
+          if [[ ! -s "$ICON_PATH" ]]; then
+            echo "Error: Missing or empty $ICON_PATH" >&2
+            exit 1
+          fi
+          if [[ -s "$CAR_PATH" ]]; then
+            CAR_SIZE="$(stat -f%z "$CAR_PATH")"
+            echo "Found compiled asset catalog: $CAR_PATH (${CAR_SIZE} bytes)"
+          else
+            echo "Info: Assets.car not emitted in $APP_PATH/Contents/Resources/"
+          fi
+
+          ICON_FILE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$PLIST_PATH" 2>/dev/null || true)"
+          echo "CFBundleIconFile=${ICON_FILE}"
+          if [[ "$ICON_FILE" != "AppIcon" && "$ICON_FILE" != "AppIcon.icns" ]]; then
+            echo "Error: Expected CFBundleIconFile=AppIcon (or AppIcon.icns) in $PLIST_PATH, got '${ICON_FILE}'" >&2
+            exit 1
+          fi
+
+          LIPO_INFO="$(lipo -info "$BIN_PATH")"
+          echo "$LIPO_INFO"
+          echo "$LIPO_INFO" | grep -qw "arm64" || { echo "Error: Missing arm64 in lipo -info" >&2; exit 1; }
+          echo "$LIPO_INFO" | grep -qw "x86_64" || { echo "Error: Missing x86_64 in lipo -info" >&2; exit 1; }
+
+          FILE_INFO="$(file "$BIN_PATH")"
+          echo "$FILE_INFO"
+          echo "$FILE_INFO" | grep -qw "arm64" || { echo "Error: Missing arm64 in file output" >&2; exit 1; }
+          echo "$FILE_INFO" | grep -qw "x86_64" || { echo "Error: Missing x86_64 in file output" >&2; exit 1; }
+
+          codesign --verify --strict "$APP_PATH"
 
       - name: Package Release app
         run: >
