@@ -100,8 +100,9 @@ final class BundleAndSettingsBaselineTests: XCTestCase {
         let (defaults, suiteName) = try makeIsolatedDefaults()
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
-        let state = AppState(defaults: defaults)
         XCTAssertNil(defaults.data(forKey: settingsKey))
+
+        let state = AppState(defaults: defaults)
         XCTAssertEqual(state.masterEnabled, SettingsSnapshot.defaultValues.masterEnabled)
         XCTAssertEqual(state.blockCmdQ, SettingsSnapshot.defaultValues.blockCmdQ)
         XCTAssertEqual(state.blockCmdHM, SettingsSnapshot.defaultValues.blockCmdHM)
@@ -129,7 +130,24 @@ final class BundleAndSettingsBaselineTests: XCTestCase {
         state.scope = .global
         state.toggleHotkey = hotkey
         XCTAssertTrue(state.addCustomTargetApp(bundleIdentifier: " com.Example.Custom ", displayName: "Custom App"))
-        XCTAssertNotNil(defaults.data(forKey: settingsKey))
+
+        let persistedData = try XCTUnwrap(defaults.data(forKey: settingsKey))
+        let persistedSnapshot = try JSONDecoder().decode(SettingsSnapshot.self, from: persistedData)
+        XCTAssertEqual(
+            persistedSnapshot,
+            SettingsSnapshot(
+                masterEnabled: true,
+                blockCmdQ: false,
+                blockCmdHM: true,
+                blockCmdSpace: true,
+                swapLeftCmdOpt: false,
+                swapRightCmdOpt: false,
+                fkeysAsStandard: false,
+                scope: .global,
+                customTargetApps: [TargetAppRule(bundleIdentifier: "com.example.custom", displayName: "Custom App")],
+                toggleHotkey: hotkey
+            )
+        )
 
         let reloaded = AppState(defaults: defaults)
         XCTAssertTrue(reloaded.masterEnabled)
@@ -150,6 +168,11 @@ final class BundleAndSettingsBaselineTests: XCTestCase {
         let fallbackState = AppState(defaults: defaults)
         XCTAssertEqual(fallbackState.masterEnabled, SettingsSnapshot.defaultValues.masterEnabled)
         XCTAssertEqual(fallbackState.blockCmdQ, SettingsSnapshot.defaultValues.blockCmdQ)
+        XCTAssertEqual(fallbackState.blockCmdHM, SettingsSnapshot.defaultValues.blockCmdHM)
+        XCTAssertEqual(fallbackState.blockCmdSpace, SettingsSnapshot.defaultValues.blockCmdSpace)
+        XCTAssertEqual(fallbackState.swapLeftCmdOpt, SettingsSnapshot.defaultValues.swapLeftCmdOpt)
+        XCTAssertEqual(fallbackState.swapRightCmdOpt, SettingsSnapshot.defaultValues.swapRightCmdOpt)
+        XCTAssertEqual(fallbackState.fkeysAsStandard, SettingsSnapshot.defaultValues.fkeysAsStandard)
         XCTAssertEqual(fallbackState.scope, SettingsSnapshot.defaultValues.scope)
         XCTAssertEqual(fallbackState.customTargetApps, [])
         XCTAssertNil(fallbackState.toggleHotkey)
